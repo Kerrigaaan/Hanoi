@@ -3,6 +3,7 @@ let hanoiState = null, hanoiSel = null, hanoiMoves = 0;
 let hanoiBusy = false, hanoiSolving = false, hanoiStop = false, hanoiAuto = false;
 let hanoiHistory = [], hanoiT0 = 0, hanoiTimer = null;
 let hanoiPending = null, hanoiSuppressClick = false;
+let hanoiDone = false;   // gagné : plateau bloqué jusqu'à « Rejouer »
 const HANOI_COLORS = ['#e04646','#e68c32','#d2c332','#50b450','#3c82d2','#8c50c8','#c850a0'];
 
 function hanoiN() { return parseInt(document.getElementById('hanoiCount').value, 10); }
@@ -15,7 +16,7 @@ function toggleHanoi() {
 }
 
 function hanoiReset() {
-  hanoiStop = true; hanoiSolving = false; hanoiAuto = false; hanoiBusy = false;
+  hanoiStop = true; hanoiSolving = false; hanoiAuto = false; hanoiBusy = false; hanoiDone = false;
   setSolveLabel(false);
   const n = hanoiN();
   hanoiState = [[], [], []];
@@ -100,9 +101,16 @@ function doMove(from, to, countIt) {
   });
 }
 
+function hanoiLockedMsg() {
+  if (!hanoiDone) return false;
+  const msg = document.getElementById('hanoiMsg');
+  if (msg && !msg.dataset.done) { msg.dataset.done = '1'; msg.textContent += ' — ↺ Rejouer (ou touche R) pour recommencer.'; }
+  return true;
+}
+
 async function hanoiClick(i) {
   if (hanoiSuppressClick) { hanoiSuppressClick = false; return; }  // clic émis juste après un glisser
-  if (hanoiBusy || hanoiSolving) return;
+  if (hanoiBusy || hanoiSolving || hanoiLockedMsg()) return;
   const msg = document.getElementById('hanoiMsg');
   msg.className = 'hanoi-msg';
   if (hanoiSel === null) {
@@ -126,7 +134,7 @@ async function hanoiClick(i) {
 
 // ── Glisser-déposer : maintenir un anneau et le lâcher sur un poteau ──
 function hanoiDiskDown(ev, from, size) {
-  if (hanoiBusy || hanoiSolving) return;
+  if (hanoiBusy || hanoiSolving || hanoiDone) return;
   if (hanoiState[from][hanoiState[from].length - 1] !== size) return;   // seulement le sommet
   hanoiPending = { from: from, size: size, x0: ev.clientX, y0: ev.clientY, started: false, clone: null, offX: 0, offY: 0 };
   window.addEventListener('pointermove', hanoiDragMove);
@@ -164,7 +172,8 @@ function hanoiDragEnd(ev) {
   if (!p) return;
   if (!p.started) return;                       // simple clic → géré par hanoiClick
   if (p.clone && p.clone.parentNode) p.clone.parentNode.removeChild(p.clone);
-  hanoiSuppressClick = true;                    // neutralise le clic qui suit le relâché
+  hanoiSuppressClick = true;                    // neutralise le clic qui suit le relâché…
+  setTimeout(() => { hanoiSuppressClick = false; }, 0);   // …et seulement celui-là
   const target = hanoiPoleAt(ev.clientX, ev.clientY);
   const from = p.from, size = p.size;
   hanoiSel = null;
@@ -194,10 +203,11 @@ function hanoiPoleAt(x, y) {
 function checkWin(auto) {
   const n = hanoiN();
   if (hanoiState[1].length === n || hanoiState[2].length === n) {
+    hanoiDone = true;
     stopTimer();
     const opt = Math.pow(2, n) - 1;
     const msg = document.getElementById('hanoiMsg');
-    msg.className = 'hanoi-msg win';
+    msg.className = 'hanoi-msg win'; delete msg.dataset.done;
     if (auto) {
       msg.textContent = 'Résolu automatiquement en ' + opt + ' coups ✨';
     } else {
@@ -213,7 +223,7 @@ function checkWin(auto) {
 
 // ── Annuler le dernier coup ──
 async function hanoiUndo() {
-  if (hanoiBusy || hanoiSolving || !hanoiHistory.length) return;
+  if (hanoiBusy || hanoiSolving || hanoiLockedMsg() || !hanoiHistory.length) return;
   const mv = hanoiHistory.pop();
   hanoiSel = null;
   await doMove(mv[1], mv[0], false);
