@@ -32,6 +32,7 @@ const FUN_WIN = ['Incroyable !', 'Tu es une légende du Hanoï !', 'Magistral !'
 let funCfg = null, funPoles = null, funSel = null, funMoves = 0, funHistory = [];
 
 let funT0 = 0, funTimer = null, funBusy = false;
+let funDone = false;   // partie gagnée : plateau bloqué jusqu'à « Recommencer »
 
 let funPending = null, funSuppressClick = false;
 
@@ -70,7 +71,7 @@ function funStart(id) {
       for (let s = funCfg.disks; s >= 1; s--) funPoles[0].push(s);
     }
   } while (funPoles[funCfg.goal].length === funCfg.disks);   // pas déjà gagné
-  funSel = null; funMoves = 0; funHistory = []; funBusy = false;
+  funSel = null; funMoves = 0; funHistory = []; funBusy = false; funDone = false;
   funStopTimer(); funT0 = 0; funUpdateTime();
   document.getElementById('funTitle').innerHTML = '<span class="mg-title-icon">' + funCfg.icon + '</span>' + funCfg.title;
   document.getElementById('funGoal').textContent = 'Objectif : tout sur ' + ['A','B','C','D'][funCfg.goal];
@@ -151,9 +152,21 @@ function funDoMove(from, to, countIt) {
   });
 }
 
+// Après une victoire, on ne peut plus bouger : sinon le chrono repartait de zéro et
+// enlever/reposer un anneau donnait une « victoire » en 1 s (médaille d'or volée).
+function funLockedMsg() {
+  if (!funDone) return false;
+  const msg = document.getElementById('funMsg');
+  if (msg && !msg.dataset.done) {
+    msg.dataset.done = '1';
+    msg.textContent += '  — Clique sur « ↺ Recommencer » pour rejouer.';
+  }
+  return true;
+}
+
 async function funClick(i) {
   if (funSuppressClick) { funSuppressClick = false; return; }
-  if (funBusy) return;
+  if (funBusy || funLockedMsg()) return;
   const msg = document.getElementById('funMsg'); msg.className = 'hanoi-msg';
   if (funSel === null) {
     if (funPoles[i].length === 0) { msg.className = 'hanoi-msg bad'; msg.textContent = 'Ce poteau est vide.'; return; }
@@ -171,19 +184,21 @@ async function funClick(i) {
 }
 
 async function funUndo() {
-  if (funBusy || !funHistory.length) return;
+  if (funBusy || funLockedMsg() || !funHistory.length) return;
   const mv = funHistory.pop();
   funSel = null;
   await funDoMove(mv[1], mv[0], false);
-  funMoves = Math.max(0, funMoves - 1);
+  // Annuler = remettre l'anneau en place : c'est un vrai déplacement, il compte.
+  // (Avant, il retirait un coup : « 63 coups, pas un de plus » devenait trop facile.)
+  funMoves++;
   funRender();
   document.getElementById('funMsg').className = 'hanoi-msg';
-  document.getElementById('funMsg').textContent = '';
+  document.getElementById('funMsg').textContent = '↶ Coup annulé (il compte quand même : l\'anneau a bougé).';
 }
 
 // ── Glisser-déposer sur le plateau des défis ──
 function funDiskDown(ev, from, size) {
-  if (funBusy) return;
+  if (funBusy || funDone) return;
   if (funPoles[from][funPoles[from].length - 1] !== size) return;
   funPending = { from: from, size: size, x0: ev.clientX, y0: ev.clientY, started: false, clone: null, offX: 0, offY: 0 };
   window.addEventListener('pointermove', funDragMove);
@@ -217,6 +232,7 @@ function funDragEnd(ev) {
   if (!p || !p.started) return;
   if (p.clone && p.clone.parentNode) p.clone.parentNode.removeChild(p.clone);
   funSuppressClick = true;
+  setTimeout(() => { funSuppressClick = false; }, 0);   // seulement le clic qui suit le relâché
   const target = funPoleAt(ev.clientX, ev.clientY);
   const from = p.from, size = p.size; funSel = null;
   const msg = document.getElementById('funMsg'); msg.className = 'hanoi-msg';
@@ -248,11 +264,12 @@ function funClose() { funStopTimer(); document.getElementById('funPlay').style.d
 function funCheckWin() {
   const cfg = funCfg;
   if (funPoles[cfg.goal].length === cfg.disks) {
+    funDone = true;
     funStopTimer();
     const secs = funT0 ? (Date.now() - funT0) / 1000 : 0;
     const medal = funMedal(cfg, funMoves, secs);
     funSaveMedal(cfg.id, medal);
-    const msg = document.getElementById('funMsg'); msg.className = 'hanoi-msg win';
+    const msg = document.getElementById('funMsg'); msg.className = 'hanoi-msg win'; delete msg.dataset.done;
     msg.textContent = MEDAL_EMOJI[medal] + ' ' + FUN_WIN[Math.floor(Math.random() * FUN_WIN.length)] +
       '  (' + funMoves + ' coups, ' + secs.toFixed(1) + 's)';
     popConfetti(document.getElementById('funConfetti'), document.querySelector('#panel-fun .fun-wrap'));
