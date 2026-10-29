@@ -340,6 +340,17 @@ function miniRenderCards() {
   });
 }
 
+// Un mini-jeu au clavier (Snake, 2048, Pendu) ne doit réagir que si on le voit :
+// sinon les flèches restaient capturées partout, même dans l'éditeur de code.
+function miniVisible() {
+  const panel = document.getElementById('panel-fun'), play = document.getElementById('miniPlay');
+  return !!(panel && panel.classList.contains('active') && play && play.style.display !== 'none');
+}
+function miniTyping(e) {
+  const t = e.target;
+  return !!(t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable));
+}
+
 function miniStart(id) {
   if (miniCleanup) { miniCleanup(); miniCleanup = null; }   // arrête le jeu précédent (timers, écouteurs)
   miniCur = MINI_GAMES.find(g => g.id === id);
@@ -505,6 +516,20 @@ function mgHangman(area) {
   const words = ['PYTHON','ORDINATEUR','VARIABLE','BOUCLE','FONCTION','ALGORITHME','CLAVIER','ECRAN'];
   const word = words[Math.floor(Math.random() * words.length)];
   let guessed = [], lives = 6;
+  const isOver = () => lives <= 0 || word.split('').every(c => guessed.includes(c));
+  function guess(letter) {
+    if (isOver() || guessed.includes(letter)) return;
+    guessed.push(letter);
+    if (!word.includes(letter)) lives--;
+    render();
+  }
+  // Les enfants tapent les lettres au clavier : on les accepte aussi.
+  function onKey(e) {
+    if (!miniVisible() || miniTyping(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = (e.key || '').toUpperCase();
+    if (/^[A-Z]$/.test(k)) { e.preventDefault(); guess(k); }
+  }
+  document.addEventListener('keydown', onKey);
   function render() {
     const masked = word.split('').map(c => guessed.includes(c) ? c : '_').join(' ');
     const won = word.split('').every(c => guessed.includes(c));
@@ -520,11 +545,7 @@ function mgHangman(area) {
       b.className = 'hanoi-btn'; b.textContent = letter;
       b.style.padding = '4px 8px'; b.style.minWidth = '30px';
       if (guessed.includes(letter) || won || lost) b.disabled = true;
-      b.addEventListener('click', () => {
-        guessed.push(letter);
-        if (!word.includes(letter)) lives--;
-        render();
-      });
+      b.addEventListener('click', () => guess(letter));
       btns.appendChild(b);
     });
     const m = area.querySelector('#mgHmsg');
@@ -535,8 +556,10 @@ function mgHangman(area) {
     } else if (lost) {
       m.textContent = '💀 Perdu ! Le mot était ' + word;
     }
+    if (!won && !lost) m.textContent = 'Clique sur une lettre ou tape-la au clavier.';
   }
   render();
+  return () => document.removeEventListener('keydown', onKey);
 }
 
 // ── Jeu : FizzBuzz éclair ──
@@ -783,6 +806,7 @@ function mgSnake(area) {
   function spawn() { let p; do { p = { x: Math.floor(Math.random() * N), y: Math.floor(Math.random() * N) }; } while (snake && snake.some(s => s.x === p.x && s.y === p.y)); return p; }
   function reset() { snake = [{ x: 10, y: 10 }]; dir = { x: 1, y: 0 }; nextDir = dir; apple = spawn(); dead = false; msg.textContent = 'Score : 0'; }
   function key(e) {
+    if (!miniVisible() || miniTyping(e)) return;
     const k = e.key;
     if (k === 'ArrowUp' && dir.y === 0) nextDir = { x: 0, y: -1 };
     else if (k === 'ArrowDown' && dir.y === 0) nextDir = { x: 0, y: 1 };
@@ -793,7 +817,7 @@ function mgSnake(area) {
     e.preventDefault();
   }
   function step() {
-    if (dead) return;
+    if (dead || !miniVisible()) return;     // pause quand on change d'onglet
     dir = nextDir;
     const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
     if (head.x < 0 || head.x >= N || head.y < 0 || head.y >= N || snake.some(s => s.x === head.x && s.y === head.y)) {
@@ -855,7 +879,10 @@ function mg2048(area) {
     for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) { if (!grid[r][c]) can = true; if (c < 3 && grid[r][c] === grid[r][c + 1]) can = true; if (r < 3 && grid[r][c] === grid[r + 1][c]) can = true; }
     if (!can) msg.textContent = 'Plus aucun coup possible. (Rejouer)';
   }
-  function key(e) { if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) { e.preventDefault(); move(e.key); } }
+  function key(e) {
+    if (!miniVisible() || miniTyping(e)) return;
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) { e.preventDefault(); move(e.key); }
+  }
   document.addEventListener('keydown', key);
   area.querySelector('#g2reset').addEventListener('click', reset);
   reset();
