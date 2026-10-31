@@ -25,11 +25,34 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # ─────────────────────────────────────────────────────────────────
 banner "Environnement virtuel"
 
-if [[ -d "$SCRIPT_DIR/.venv" ]]; then
+# Choix de Python : python3.11 de préférence, sinon python3 (au moins 3.8).
+PY=""
+for candidat in python3.11 python3 python; do
+    if command -v "$candidat" >/dev/null 2>&1 \
+       && "$candidat" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' 2>/dev/null; then
+        PY="$candidat"
+        break
+    fi
+done
+if [[ -z "$PY" ]]; then
+    warn "Aucun Python 3.8 ou plus récent trouvé (essayé : python3.11, python3, python)."
+    warn "Installe Python 3, puis relance : bash setup.sh"
+    exit 1
+fi
+if [[ "$PY" != "python3.11" ]]; then
+    info "python3.11 introuvable — utilisation de $PY ($("$PY" --version 2>&1))"
+fi
+
+if [[ -d "$SCRIPT_DIR/.venv" && -x "$SCRIPT_DIR/.venv/bin/python" ]]; then
     info "Venv existant trouvé — réutilisation"
 else
-    echo -e "  ${D}→${N}  python3.11 -m venv .venv ..."
-    python3.11 -m venv "$SCRIPT_DIR/.venv"
+    rm -rf "$SCRIPT_DIR/.venv"      # venv incomplet (création interrompue) : on repart de zéro
+    echo -e "  ${D}→${N}  $PY -m venv .venv ..."
+    if ! "$PY" -m venv "$SCRIPT_DIR/.venv"; then
+        warn "Impossible de créer le venv avec $PY."
+        warn "Sur Debian/Ubuntu : sudo apt install python3-venv — puis relance bash setup.sh"
+        exit 1
+    fi
     echo -e "  Créé dans : $SCRIPT_DIR/.venv"
     ok "Venv créé (.venv/)"
 fi
