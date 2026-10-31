@@ -384,26 +384,36 @@ function miniToggleCode() {
 // ── Jeu : Devine le nombre ──
 function mgGuess(area) {
   const secret = Math.floor(Math.random() * 100) + 1;
-  let tries = 0;
+  let tries = 0, over = false;
   area.innerHTML =
     '<div class="mg-row"><input id="mgGuessInput" type="number" min="1" max="100" placeholder="1 - 100">' +
     '<button class="hanoi-btn" id="mgGuessBtn">Deviner</button></div>' +
-    '<div id="mgGuessMsg" class="mg-msg">Je pense à un nombre entre 1 et 100…</div>';
+    '<div id="mgGuessMsg" class="mg-msg">Je pense à un nombre entre 1 et 100…</div>' +
+    '<button class="hanoi-btn" id="mgGuessAgain" style="margin-top:8px;display:none">↺ Rejouer</button>';
   const input = area.querySelector('#mgGuessInput');
   const msg = area.querySelector('#mgGuessMsg');
   function go() {
-    const v = parseInt(input.value, 10);
-    if (!v) { msg.textContent = 'Entre un nombre valide.'; return; }
+    if (over) return;                       // déjà trouvé : il faut cliquer « Rejouer »
+    const v = Number(input.value);
+    if (input.value.trim() === '' || !Number.isInteger(v) || v < 1 || v > 100) {
+      msg.textContent = 'Entre un nombre entier entre 1 et 100.';   // ne compte pas comme un essai
+      input.value = ''; input.focus(); return;
+    }
     tries++;
-    if (v < secret) msg.textContent = '🔼 C’est plus grand ! (essai ' + tries + ')';
-    else if (v > secret) msg.textContent = '🔽 C’est plus petit ! (essai ' + tries + ')';
+    if (v < secret) msg.textContent = '🔼 C’est plus grand que ' + v + ' ! (essai ' + tries + ')';
+    else if (v > secret) msg.textContent = '🔽 C’est plus petit que ' + v + ' ! (essai ' + tries + ')';
     else {
-      msg.textContent = '🎉 Bravo ! Trouvé en ' + tries + ' essais.';
+      over = true;
+      msg.textContent = '🎉 Bravo ! C’était ' + secret + ', trouvé en ' + tries + (tries > 1 ? ' essais.' : ' essai !');
       funMiniScore('guess', tries);
       popConfetti(document.getElementById('funConfetti'), document.querySelector('#panel-fun .fun-wrap'));
+      input.disabled = true;
+      area.querySelector('#mgGuessAgain').style.display = '';
+      return;
     }
     input.value = ''; input.focus();
   }
+  area.querySelector('#mgGuessAgain').addEventListener('click', () => mgGuess(area));
   area.querySelector('#mgGuessBtn').addEventListener('click', go);
   input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   input.focus();
@@ -595,6 +605,7 @@ function mgTimes(area) {
   const q = area.querySelector('#tqQ');
   function nextQ() { a = Math.floor(Math.random() * 8) + 2; b = Math.floor(Math.random() * 8) + 2; q.textContent = a + ' × ' + b + ' = ?'; }
   function go() {
+    if (inp.value.trim() === '') { inp.focus(); return; }   // Entrée sur une case vide : on attend
     const v = parseInt(inp.value, 10);
     if (v === a * b) { score++; msg.textContent = '✅ Bravo !'; funMiniScore('times', score); }
     else { msg.textContent = '❌ Non, ' + a + ' × ' + b + ' = ' + (a * b); score = 0; }
@@ -622,16 +633,30 @@ function mgSimon(area) {
     padsEl.appendChild(p); pads.push(p);
   });
   function flash(i) { return new Promise(r => { pads[i].style.opacity = '1'; setTimeout(() => { pads[i].style.opacity = '.45'; setTimeout(r, 150); }, 340); }); }
-  async function playSeq() { accepting = false; msg.textContent = 'Regarde bien…'; for (const i of seq) await flash(i); accepting = true; pos = 0; msg.textContent = 'À toi ! (niveau ' + level + ')'; }
+  // gen : numéro de partie. « Démarrer » pendant une séquence lance une nouvelle partie ;
+  // l'ancienne séquence s'arrête au lieu de se mélanger avec la nouvelle.
+  let gen = 0;
+  async function playSeq(g) {
+    accepting = false; msg.textContent = 'Regarde bien…';
+    for (const i of seq) { if (g !== gen) return; await flash(i); }
+    if (g !== gen) return;
+    accepting = true; pos = 0; msg.textContent = 'À toi ! (niveau ' + level + ')';
+  }
   function addStep() { seq.push(Math.floor(Math.random() * 4)); level++; }
   async function playerClick(i) {
     if (!accepting) return;
-    await flash(i);
-    if (i !== seq[pos]) { accepting = false; msg.textContent = '💥 Raté ! Niveau atteint : ' + (level - 1) + '.'; return; }
+    // On note la réponse tout de suite (avant l'animation) : deux clics rapides
+    // comptent bien comme deux réponses, dans l'ordre.
+    const g = gen, expected = seq[pos];
     pos++;
-    if (pos === seq.length) { accepting = false; funMiniScore('simon', level); addStep(); setTimeout(playSeq, 550); }
+    const finished = pos === seq.length;
+    if (i !== expected || finished) accepting = false;
+    await flash(i);
+    if (g !== gen) return;
+    if (i !== expected) { msg.textContent = '💥 Raté ! Niveau atteint : ' + (level - 1) + '.'; return; }
+    if (finished) { funMiniScore('simon', level); addStep(); setTimeout(() => playSeq(g), 550); }
   }
-  area.querySelector('#simonStart').addEventListener('click', () => { seq = []; level = 0; addStep(); playSeq(); });
+  area.querySelector('#simonStart').addEventListener('click', () => { gen++; seq = []; level = 0; addStep(); playSeq(gen); });
 }
 
 // ── Jeu : Test de réflexe ──
@@ -782,8 +807,11 @@ function mgAnagram(area) {
     '<div id="anMsg" class="mg-msg">Remets les lettres dans le bon ordre !</div>' +
     '<button class="hanoi-btn" id="anNew" style="margin-top:6px">↻ Autre mot</button>';
   const inp = area.querySelector('#anIn'), msg = area.querySelector('#anMsg');
+  let solved = false;
   function check() {
+    if (solved) return;            // sinon chaque Entrée ajoutait +1 à la série (médaille gratuite)
     if (inp.value.trim().toUpperCase() === word) {
+      solved = true; inp.disabled = true;
       mgAnagramStreak++;
       msg.textContent = '🎉 Bravo, c’était ' + word + ' ! (série : ' + mgAnagramStreak + ') — clique « Autre mot »';
       funBoom(); funMiniScore('anagram', mgAnagramStreak);
@@ -847,8 +875,8 @@ function mg2048(area) {
     '<div id="g2msg" class="mg-msg">Flèches pour fusionner. Objectif : 2048 !</div>' +
     '<button class="hanoi-btn" id="g2reset" style="margin-top:10px">↺ Rejouer</button>';
   const gridEl = area.querySelector('#g2grid'), msg = area.querySelector('#g2msg');
-  let grid;
-  function reset() { grid = [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]]; add(); add(); msg.textContent = 'Objectif : 2048 !'; draw(); }
+  let grid, won = false;
+  function reset() { grid = [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]]; won = false; add(); add(); msg.textContent = 'Objectif : 2048 !'; draw(); }
   function add() { const free = []; for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (!grid[r][c]) free.push([r, c]); if (!free.length) return; const [r, c] = free[Math.floor(Math.random() * free.length)]; grid[r][c] = Math.random() < 0.9 ? 2 : 4; }
   function draw() {
     gridEl.innerHTML = '';
@@ -874,7 +902,10 @@ function mg2048(area) {
     let maxTile = 0;
     for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (grid[r][c] > maxTile) maxTile = grid[r][c];
     funMiniScore('g2048', maxTile);
-    if (maxTile >= 2048) { msg.textContent = '🎉 2048 atteint, bravo !'; funBoom(); return; }
+    if (maxTile >= 2048) {
+      if (!won) { won = true; msg.textContent = '🎉 2048 atteint, bravo !'; funBoom(); }   // pas de confettis à chaque coup
+      return;
+    }
     let can = false;
     for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) { if (!grid[r][c]) can = true; if (c < 3 && grid[r][c] === grid[r][c + 1]) can = true; if (r < 3 && grid[r][c] === grid[r + 1][c]) can = true; }
     if (!can) msg.textContent = 'Plus aucun coup possible. (Rejouer)';
@@ -899,7 +930,14 @@ function mgMines(area) {
     '<button class="hanoi-btn" id="mnReset" style="margin-top:10px">↺ Rejouer</button>';
   const gridEl = area.querySelector('#mnGrid'), msg = area.querySelector('#mnMsg');
   const NUM_COL = ['', '#58a6ff', '#50b450', '#e68c32', '#e04646', '#d2c332', '#8c50c8', '#fff', '#fff'];
-  function reset() { mines = new Set(); while (mines.size < M) mines.add(Math.floor(Math.random() * N * N)); revealed = new Set(); flagged = new Set(); over = false; startTime = Date.now(); msg.className = 'mg-msg'; msg.textContent = 'Clic = révéler · clic droit = drapeau.'; draw(); }
+  // Les mines sont placées au PREMIER clic, jamais sur la case cliquée ni autour :
+  // perdre dès le premier clic, sans rien pouvoir faire, décourage les plus jeunes.
+  function reset() { mines = new Set(); revealed = new Set(); flagged = new Set(); over = false; startTime = 0; msg.className = 'mg-msg'; msg.textContent = 'Clic = révéler · clic droit = drapeau.'; draw(); }
+  function placeMines(safe) {
+    const banned = new Set([safe].concat(neighbors(safe)));
+    while (mines.size < M) { const k = Math.floor(Math.random() * N * N); if (!banned.has(k)) mines.add(k); }
+    startTime = Date.now();
+  }
   function neighbors(i) { const x = i % N, y = Math.floor(i / N), out = []; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { if (!dx && !dy) continue; const nx = x + dx, ny = y + dy; if (nx >= 0 && nx < N && ny >= 0 && ny < N) out.push(ny * N + nx); } return out; }
   function nb(i) { return neighbors(i).filter(j => mines.has(j)).length; }
   function reveal(i) { if (over || revealed.has(i) || flagged.has(i)) return; revealed.add(i); if (mines.has(i)) { over = true; return; } if (nb(i) === 0) neighbors(i).forEach(reveal); }
@@ -914,6 +952,7 @@ function mgMines(area) {
       else if (showMines && mine) { c.textContent = '✷'; c.style.color = '#e04646'; }
       c.addEventListener('click', () => {
         if (over || flagged.has(i)) return;
+        if (!startTime) placeMines(i);
         reveal(i);
         if (mines.has(i)) { msg.className = 'mg-msg bad'; msg.textContent = '💥 Boum ! Perdu.'; draw(true); return; }
         if (revealed.size === N * N - M) { over = true; const secs = Math.round((Date.now() - startTime) / 1000); msg.className = 'mg-msg win'; msg.textContent = '🎉 Gagné en ' + secs + ' s !'; funBoom(); funMiniScore('mines', secs); }
