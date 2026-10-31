@@ -100,17 +100,26 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(404); self.end_headers()
 
     def do_POST(self):
-        n    = int(self.headers.get("Content-Length", 0))
-        data = json.loads(self.rfile.read(n))
         path = urlparse(self.path).path
+        try:
+            n    = int(self.headers.get("Content-Length", 0))
+            data = json.loads(self.rfile.read(n) or b"{}")
+            if not isinstance(data, dict):
+                raise ValueError("objet JSON attendu")
+            if not isinstance(data.get("codes", {}), dict):
+                data["codes"] = {}
+        except Exception:
+            # Requête abîmée : on répond proprement au lieu de couper la connexion.
+            self._send_json({"ok": False, "message": "❌ Requête invalide."})
+            return
         if path == "/api/check":
             # Vérification de syntaxe « en direct » pour l'éditeur (souligné rouge).
             self._send_json(check_syntax(data.get("code", "")))
         elif path == "/api/test":
-            ok, msg = run_test(data["ex_id"], data["codes"])
+            ok, msg = run_test(data.get("ex_id", ""), data.get("codes", {}))
             self._send_json({"ok": ok, "message": msg})
         elif path == "/api/launch":
-            ok, msg, game_ok = launch_pygame(data["codes"], ex_id=data.get("ex_id", ""))
+            ok, msg, game_ok = launch_pygame(data.get("codes", {}), ex_id=data.get("ex_id", ""))
             ex_id = data.get("ex_id", "")
             if game_ok:
                 if ex_id == "ex3":

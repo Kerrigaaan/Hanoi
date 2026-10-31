@@ -348,3 +348,28 @@ def test_progress_persists(tmp_path, monkeypatch):
     monkeypatch.setattr(P, "_data", None)                       # simule un redémarrage
     assert P.get_state("eleve1")["ex3_unlocked"] is True
     assert P.get_state("eleve2")["ex3_unlocked"] is False
+
+
+# ── Serveur : requêtes abîmées ; le bac à sable a été retiré ──────────────
+def test_server_survives_bad_requests():
+    import json, threading, urllib.request, urllib.error
+    from tp.server import ThreadingHTTPServer, Handler
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{srv.server_port}"
+        def post(path, body):
+            req = urllib.request.Request(url + path, data=body, method="POST")
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.loads(r.read())
+        assert post("/api/test", b"pas du json")["ok"] is False
+        assert post("/api/test", b"[1, 2]")["ok"] is False
+        try:
+            post("/api/sandbox", b"{}")
+            assert False, "/api/sandbox ne devrait plus exister"
+        except urllib.error.HTTPError as e:
+            assert e.code == 404
+        page = urllib.request.urlopen(url + "/tp", timeout=10).read().decode()
+        assert '"sandbox"' not in page and "sb-board" not in page
+    finally:
+        srv.shutdown()
