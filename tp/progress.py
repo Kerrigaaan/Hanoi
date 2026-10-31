@@ -3,6 +3,7 @@
 import json
 import os
 import threading
+import time
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROGRESS_FILE = os.path.join(BASE_DIR, "progress.json")
@@ -18,15 +19,29 @@ def _load():
         try:
             with open(PROGRESS_FILE, encoding="utf-8") as f:
                 _data = json.load(f)
+            if not isinstance(_data, dict):
+                raise ValueError("format inattendu")
+        except FileNotFoundError:
+            _data = {}
         except Exception:
+            # Fichier abîmé (coupure pendant une écriture…) : on le met de côté au lieu
+            # de l'écraser, pour que l'enseignant puisse récupérer la progression.
+            try:
+                os.replace(PROGRESS_FILE, PROGRESS_FILE + f".abime-{int(time.time())}")
+            except Exception:
+                pass
             _data = {}
     return _data
 
 
 def _save():
+    # Écriture atomique : fichier temporaire puis renommage. Une coupure en plein
+    # milieu ne peut plus laisser un progress.json à moitié écrit.
+    tmp = PROGRESS_FILE + ".tmp"
     try:
-        with open(PROGRESS_FILE, "w", encoding="utf-8") as f:
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(_data, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, PROGRESS_FILE)
     except Exception:
         pass
 
