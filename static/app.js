@@ -43,6 +43,12 @@ EXS.forEach(ex => passed[ex.id] = false);
 let ex3_run = false;  // sera mis à jour par /api/state au chargement
 let ex4_run = false;
 
+function exById(id) { return EXS.find(e => e.id === id); }
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 // ── construction des cartes ──────────────────────────────────
 const list = document.getElementById('exList');
 
@@ -65,17 +71,18 @@ EXS.forEach((ex, idx) => {
       ${ex.instructions.map(l => l==='' ? '<br>' : '<div>'+l+'</div>').join('')}
     </div>
     <div class="code-lbl">${ex.code_label || 'Ton code Python'}</div>
+    <div class="saved-tip hidden" id="saved-${ex.id}">✔ Pas besoin d'enregistrer : ton code est sauvegardé tout seul à chaque touche.</div>
     <div class="code-wrap">
       <pre class="hl" id="hl${ex.id}" aria-hidden="true"><code></code></pre>
       <pre class="hl-err" id="he${ex.id}" aria-hidden="true"><code></code></pre>
-      <textarea id="c${ex.id}" spellcheck="false"
+      <textarea id="c${ex.id}" spellcheck="false" autocapitalize="off" autocomplete="off"
         oninput="hlUpdate('${ex.id}')" onscroll="hlSync('${ex.id}')"
-        onkeydown="handleTab(event)">${ex.starter}</textarea>
+        onkeydown="editorKeydown(event)">${esc(ex.starter)}</textarea>
     </div>
     <div class="code-err hidden" id="ce${ex.id}" role="alert"></div>
     <div class="card-actions">
       ${hasTest
-        ? `<button class="test-btn" id="tbtn-${ex.id}"
+        ? `<button class="test-btn" id="tbtn-${ex.id}" title="Raccourci : Ctrl+Entrée"
                onclick="runTest('${ex.id}')">▶ Tester</button>
            <span class="result" id="r${ex.id}"></span>`
         : ''}
@@ -87,6 +94,7 @@ EXS.forEach((ex, idx) => {
            </button>
            <span class="launch-result" id="lr${ex.id}"></span>`
         : ''}
+      <span class="kbd-tip"><kbd>Ctrl</kbd>+<kbd>Entrée</kbd> pour ${hasTest ? 'tester' : 'lancer'}</span>
     </div>`;
 
   list.appendChild(card);
@@ -200,12 +208,17 @@ function scheduleSyntaxCheck(exId) {
 
 // applique l'auto-resize + restaure le code sauvegardé au chargement
 document.addEventListener('DOMContentLoaded', () => {
-  document.querySelectorAll('textarea').forEach(ta => {
+  document.querySelectorAll('#exList textarea').forEach(ta => {
     const exId = ta.id.replace(/^c/, '');
     ta.value = loadCode(exId, ta.value);  // restaure si sauvegardé
     autoResize(ta);
     hlUpdate(exId);                        // colore le contenu initial
     checkSyntax(exId);                     // vérifie la syntaxe du contenu initial
+    ta.addEventListener('paste', e => {
+      const raw = (e.clipboardData || window.clipboardData).getData('text');
+      const clean = cleanPasted(raw);
+      if (clean !== raw) { e.preventDefault(); edInsert(ta, clean); }
+    });
     ta.addEventListener('input', () => {
       autoResize(ta);
       saveCode(exId, ta.value);           // sauvegarde à chaque frappe
@@ -229,16 +242,128 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-// ── Tab = 4 espaces ──────────────────────────────────────────
-function handleTab(e) {
-  if (e.key !== 'Tab') return;
-  e.preventDefault();
-  const t = e.target, s = t.selectionStart;
-  t.value = t.value.slice(0, s) + '    ' + t.value.slice(t.selectionEnd);
-  t.selectionStart = t.selectionEnd = s + 4;
-  autoResize(t);
-  hlUpdate(t.id.replace(/^c/, ''));   // re-colore après insertion de la tabulation
-  saveCode(t.id.replace(/^c/, ''), t.value);
+// Texte collé depuis un document, un PDF ou une messagerie : on remplace ce que Python
+// ne comprend pas (tabulations, espaces insécables, guillemets typographiques).
+function cleanPasted(text) {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .replace(/\t/g, '    ')
+    .replace(/[\u00a0\u202f\u2007\u2009]/g, ' ')
+    .replace(/[\u2018\u2019\u201a\u201b\u2032\u00b4`]/g, "'")
+    .replace(/[\u201c\u201d\u201e\u2033\u00ab\u00bb]/g, '"')
+    .replace(/[\u200b\ufeff]/g, '');
+}
+
+// ── Éditeur : raccourcis façon IDE ──────────────────────────
+// Insère du texte à la place de la sélection en passant par execCommand :
+// contrairement à « ta.value = … », Ctrl+Z (annuler) continue de fonctionner.
+function edInsert(ta, text) {
+  ta.focus();
+  let ok = false;
+  try { ok = document.execCommand('insertText', false, text); } catch (e) {}
+  if (!ok) {                                     // repli (navigateurs sans execCommand)
+    ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end');
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+}
+// Lignes touchées par la sélection : [début de la 1re ligne, fin de la dernière]
+function edLineRange(ta) {
+  const v = ta.value;
+  let s = ta.selectionStart, e = ta.selectionEnd;
+  if (e > s && v[e - 1] === '\n') e--;           // sélection qui finit en début de ligne
+  const start = v.lastIndexOf('\n', s - 1) + 1;
+  let end = v.indexOf('\n', e);
+  if (end === -1) end = v.length;
+  return [start, end];
+}
+// Remplace un bloc de lignes en conservant la sélection sur ce bloc
+function edReplaceLines(ta, start, end, newText) {
+  ta.setSelectionRange(start, end);
+  edInsert(ta, newText);
+  ta.setSelectionRange(start, start + newText.length);
+}
+
+function editorKeydown(e) {
+  const ta = e.target;
+  const exId = ta.id.replace(/^c/, '');
+  const mod = e.ctrlKey || e.metaKey;
+  if (e.isComposing) return;
+
+  // Ctrl+Entrée : Tester (ou Lancer s'il n'y a pas de test)
+  if (mod && e.key === 'Enter') {
+    e.preventDefault();
+    const ex = exById(exId);
+    if (ex && ex.check_call) runTest(exId);
+    else if (ex && ex.has_launch) launchEx(exId);
+    return;
+  }
+  // Ctrl+S : réflexe d'enregistrement → on rassure au lieu d'ouvrir « Enregistrer sous »
+  if (mod && (e.key === 's' || e.key === 'S')) {
+    e.preventDefault();
+    const tip = document.getElementById('saved-' + exId);
+    if (tip) {
+      tip.classList.remove('hidden');
+      clearTimeout(tip._t); tip._t = setTimeout(() => tip.classList.add('hidden'), 3500);
+    }
+    return;
+  }
+  // Échap : sortir de l'éditeur (ensuite, Tab passe à l'élément suivant de la page)
+  if (e.key === 'Escape') { ta.blur(); return; }
+  // Ctrl+/ : commenter / décommenter les lignes sélectionnées
+  if (mod && (e.key === '/' || e.code === 'Slash')) {
+    e.preventDefault();
+    const [start, end] = edLineRange(ta);
+    const lines = ta.value.slice(start, end).split('\n');
+    const filled = lines.filter(l => l.trim() !== '');
+    const allCommented = filled.length > 0 && filled.every(l => /^\s*#/.test(l));
+    const minIndent = Math.min(...filled.map(l => l.match(/^ */)[0].length), 99);
+    const out = lines.map(l => {
+      if (l.trim() === '') return l;
+      if (allCommented) return l.replace(/^(\s*)# ?/, '$1');
+      return l.slice(0, minIndent) + '# ' + l.slice(minIndent);
+    }).join('\n');
+    edReplaceLines(ta, start, end, out);
+    return;
+  }
+  // Tab / Maj+Tab : indenter / désindenter (une ou plusieurs lignes)
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const multi = ta.value.slice(ta.selectionStart, ta.selectionEnd).includes('\n');
+    if (!e.shiftKey && !multi) { edInsert(ta, '    '); return; }
+    const [start, end] = edLineRange(ta);
+    const lines = ta.value.slice(start, end).split('\n');
+    const out = lines.map(l => e.shiftKey ? l.replace(/^ {1,4}/, '') : '    ' + l).join('\n');
+    edReplaceLines(ta, start, end, out);
+    return;
+  }
+  // Entrée : garde l'indentation de la ligne, +4 espaces après « : »,
+  // -4 espaces après return / pass / break / continue / raise
+  if (e.key === 'Enter' && !e.shiftKey && !mod && !e.altKey) {
+    e.preventDefault();
+    const v = ta.value, s = ta.selectionStart;
+    const lineStart = v.lastIndexOf('\n', s - 1) + 1;
+    const before = v.slice(lineStart, s);
+    let indent = before.match(/^ */)[0];
+    const code = before.replace(/#.*$/, '').trimEnd();
+    if (code.endsWith(':')) indent += '    ';
+    else if (/^\s*(return|pass|break|continue|raise)\b/.test(before)) indent = indent.slice(4);
+    edInsert(ta, '\n' + indent);
+    return;
+  }
+  // Retour arrière dans l'indentation : efface 4 espaces d'un coup
+  if (e.key === 'Backspace' && !mod && ta.selectionStart === ta.selectionEnd) {
+    const v = ta.value, s = ta.selectionStart;
+    const lineStart = v.lastIndexOf('\n', s - 1) + 1;
+    const before = v.slice(lineStart, s);
+    if (before.length > 0 && /^ +$/.test(before)) {
+      e.preventDefault();
+      const n = before.length % 4 || 4;
+      ta.setSelectionRange(s - n, s);
+      let ok = false;
+      try { ok = document.execCommand('delete'); } catch (err) {}
+      if (!ok) edInsert(ta, '');
+    }
+  }
 }
 
 // ── collecte le code de tous les exos ───────────────────────
