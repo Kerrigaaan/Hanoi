@@ -1,8 +1,7 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
 :root {
+  --gutter:  46px;      /* largeur de la colonne des numéros de ligne */
   --bg:      #0d1117;
   --panel:   #161c2a;
   --card:    #1c2333;
@@ -162,7 +161,7 @@ main {
 textarea, .hl, .hl-err {
   font-family: 'Cascadia Code','Fira Code','Courier New', monospace;
   font-size: 16px; line-height: 1.8;
-  padding: 16px 18px;
+  padding: 16px 18px 16px calc(var(--gutter) + 14px);   /* à gauche : gouttière des numéros */
   border: none;
   white-space: pre-wrap;
   overflow-wrap: break-word;
@@ -186,22 +185,43 @@ textarea::selection { background: rgba(88,166,255,.30); }
   margin: 0; pointer-events: none; overflow: hidden;
   color: #e6edf3;
   background-color: var(--bg);
-  background-image: repeating-linear-gradient(
-    to right,
-    transparent 0,
-    transparent calc(4ch - 1px),
-    var(--indent-guide, rgba(255,255,255,.10)) calc(4ch - 1px),
-    var(--indent-guide, rgba(255,255,255,.10)) 4ch
-  );
-  background-origin: content-box;
-  background-clip: content-box, border-box;
+  background-image:
+    /* gouttière des numéros de ligne */
+    linear-gradient(to right, #0a0e15 0, #0a0e15 var(--gutter),
+                    var(--border) var(--gutter), var(--border) calc(var(--gutter) + 1px),
+                    transparent calc(var(--gutter) + 1px)),
+    /* guides d'indentation (tous les 4 caractères) */
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(4ch - 1px),
+      var(--indent-guide, rgba(255,255,255,.10)) calc(4ch - 1px),
+      var(--indent-guide, rgba(255,255,255,.10)) 4ch
+    );
+  background-origin: border-box, content-box;
+  background-clip: border-box, content-box;
+  background-repeat: no-repeat, repeat;
 }
+/* Numéros de ligne : repère vide en début de ligne, numéro dessiné dans la gouttière */
+.ln { position: relative; }
+.ln::before {
+  content: attr(data-n);
+  position: absolute;
+  right: 14px;                 /* juste avant le texte, dans la gouttière */
+  width: calc(var(--gutter) - 8px);
+  text-align: right;
+  color: #4d5b78;
+  font-style: normal;
+  user-select: none;
+}
+.ln-err::before { color: #ff7b72; font-weight: 700; }
 .hl code { font: inherit; white-space: inherit; }
 /* Couleurs des jetons Python */
 .t-kw  { color: #ff7b72; }   /* mots-clés */
 .t-str { color: #a5d6ff; }   /* chaînes */
 .t-com { color: #8b949e; font-style: italic; }   /* commentaires */
 .t-num { color: #79c0ff; }   /* nombres */
+.t-bi  { color: #d2a8ff; }   /* fonctions intégrées (print, len, range…) */
 
 /* Couche de soulignement d'erreur (façon IDE), au-dessus du texte et des couleurs.
    Texte invisible : seul le trait ondulé rouge sous la ligne fautive est visible. */

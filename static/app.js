@@ -128,25 +128,47 @@ function loadCode(exId, fallback) {
 // ── Coloration syntaxique Python (couche .hl sous le textarea) ──
 function hlEscape(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function hlPy(src) {
-  // un seul passage : commentaires, chaînes, mots-clés, nombres
-  const re = /(#[^\n]*)|("{3}[\s\S]*?"{3}|'{3}[\s\S]*?'{3}|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\b(def|return|if|elif|else|for|while|in|and|or|not|yield|from|import|pass|break|continue|class|lambda|is|None|True|False|print|range|len)\b|\b(\d+\.?\d*)\b/g;
+  // un seul passage : commentaires, chaînes, mots-clés, fonctions intégrées, nombres
+  const re = /(#[^\n]*)|("{3}[\s\S]*?"{3}|'{3}[\s\S]*?'{3}|"(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?)|\b(def|return|if|elif|else|for|while|in|and|or|not|yield|from|import|pass|break|continue|class|lambda|is|None|True|False|try|except|finally|raise|with|as|global|nonlocal|del|assert)\b|\b(print|range|len|min|max|abs|sum|list|dict|str|int|bool|enumerate|zip|reversed|sorted|isinstance)\b|\b(\d+\.?\d*)\b/g;
   let out = '', last = 0, m;
   while ((m = re.exec(src)) !== null) {
     out += hlEscape(src.slice(last, m.index));
     if (m[1]) out += '<span class="t-com">' + hlEscape(m[1]) + '</span>';
     else if (m[2]) out += '<span class="t-str">' + hlEscape(m[2]) + '</span>';
     else if (m[3]) out += '<span class="t-kw">' + hlEscape(m[3]) + '</span>';
-    else if (m[4]) out += '<span class="t-num">' + hlEscape(m[4]) + '</span>';
+    else if (m[4]) out += '<span class="t-bi">' + hlEscape(m[4]) + '</span>';
+    else if (m[5]) out += '<span class="t-num">' + hlEscape(m[5]) + '</span>';
     last = re.lastIndex;
   }
   out += hlEscape(src.slice(last));
   return out;
 }
+// Ligne en erreur (gouttière en rouge), par exercice
+const _errLine = {};
+// Ligne active (bande dorée pâle, numéro en or) : seulement pendant qu'on écrit dans l'éditeur
+const _curLine = {};
+function markCurLine(exId, on) {
+  const ta = document.getElementById('c' + exId), code = document.querySelector('#hl' + exId + ' code');
+  if (!ta || !code) return;
+  const k = on ? ta.value.slice(0, ta.selectionStart).split('\n').length : 0;
+  _curLine[exId] = k;
+  code.querySelectorAll('.ln-cur').forEach(e => e.classList.remove('ln-cur'));
+  const el = k && code.querySelector('.ln[data-n="' + k + '"]');
+  if (el) el.classList.add('ln-cur');
+}
 function hlUpdate(exId) {
   const ta = document.getElementById('c' + exId);
   const code = document.querySelector('#hl' + exId + ' code');
   if (!ta || !code) return;
-  code.innerHTML = hlPy(ta.value) + '\n';   // saut de ligne final : la derniere ligne garde sa hauteur
+  // Numéros de ligne : un repère vide en début de chaque ligne ; son ::before affiche
+  // le numéro dans la gouttière. Il ne prend aucune place → alignement intact,
+  // même quand une longue ligne passe à la ligne.
+  const err = _errLine[exId] || 0, cur = _curLine[exId] || 0;
+  let n = 1;
+  const ln = k => '<span class="ln' + (k === err ? ' ln-err' : '') + (k === cur ? ' ln-cur' : '')
+                + '" data-n="' + k + '"></span>';
+  code.innerHTML = ln(1) + hlPy(ta.value).replace(/\n/g, () => '\n' + ln(++n))
+                 + '\n';   // saut de ligne final : la dernière ligne garde sa hauteur
 }
 function hlSync(exId) {
   const ta = document.getElementById('c' + exId), pre = document.getElementById('hl' + exId);
@@ -163,6 +185,10 @@ const _syntaxTimers = {};
 function hlErrUpdate(exId, errLine) {
   const layer = document.querySelector('#he' + exId + ' code');
   if (!layer) return;
+  if ((_errLine[exId] || 0) !== (errLine || 0)) {
+    _errLine[exId] = errLine || 0;
+    hlUpdate(exId);                       // numéro de ligne en rouge dans la gouttière
+  }
   if (!errLine) { layer.innerHTML = ''; return; }
   const lines = document.getElementById('c' + exId).value.split('\n');
   let out = '';
@@ -214,6 +240,8 @@ document.addEventListener('DOMContentLoaded', () => {
     autoResize(ta);
     hlUpdate(exId);                        // colore le contenu initial
     checkSyntax(exId);                     // vérifie la syntaxe du contenu initial
+    ['input', 'keyup', 'click', 'focus'].forEach(t => ta.addEventListener(t, () => markCurLine(exId, true)));
+    ta.addEventListener('blur', () => markCurLine(exId, false));
     ta.addEventListener('paste', e => {
       const raw = (e.clipboardData || window.clipboardData).getData('text');
       const clean = cleanPasted(raw);
