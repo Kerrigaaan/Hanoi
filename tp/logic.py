@@ -4,6 +4,7 @@ import os, sys, io, builtins, traceback, tempfile, subprocess, ast, textwrap, js
 from tp.exercises   import EXERCISES
 from tp.assets      import _ZERG_B64
 from tp.celebration import _CELEBRATION_CODE
+from tp.feedback    import fr_syntax_cause, is_recursive, is_stub, word_hint, top_level_functions
 
 # Racine du projet et nombre de disques du jeu
 BASE_DIR  = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -70,44 +71,16 @@ def run_test(ex_id, codes_by_id):
 
 
 # ── Vérification de syntaxe « à la volée » pour l'éditeur ────────────────────
-def _fr_syntax_cause(msg: str) -> str:
-    """Traduit en français clair (pour des enfants) le message d'erreur Python."""
-    import re as _re
-    raw = msg or ""
-    low = raw.lower()
-
-    # « '(' was never closed », « '[' was never closed », etc.
-    m = _re.search(r"'(.)' was never closed", raw)
-    if m:
-        noms = {'(': "une parenthèse « ( »", '[': "un crochet « [ »",
-                '{': "une accolade « { »"}
-        return f"{noms.get(m.group(1), 'un symbole')} n'a jamais été fermé(e)"
-
-    table = [
-        ("expected ':'",                 "il manque un deux-points « : » en fin de ligne"),
-        ("expected an indented block",   "il manque un bloc indenté : après « : », la ligne suivante doit commencer par 4 espaces"),
-        ("unexpected indent",            "indentation inattendue : trop d'espaces au début de la ligne"),
-        ("unindent does not match",      "l'indentation ne correspond à aucun niveau précédent"),
-        ("inconsistent use of tabs",     "mélange de tabulations et d'espaces : utilise seulement des espaces"),
-        ("unterminated string",          "une chaîne de caractères n'est pas fermée : il manque un guillemet"),
-        ("eol while scanning string",    "une chaîne de caractères n'est pas fermée : il manque un guillemet"),
-        ("unexpected eof",               "le code s'arrête trop tôt : un bloc ou une parenthèse n'est pas terminé"),
-        ("eof in multi-line",            "une parenthèse ou une chaîne n'est jamais fermée"),
-        ("missing parentheses in call to 'print'", "il manque des parenthèses : écris print(...)"),
-        ("invalid character",            "un caractère invalide s'est glissé dans le code (copier-coller ?)"),
-        ("cannot assign to",             "on ne peut pas affecter ici (« = » au lieu de « == » ?)"),
-        ("invalid syntax",               "syntaxe invalide : vérifie la ponctuation (« : », parenthèses, guillemets, virgules)"),
-    ]
-    for key, fr in table:
-        if key in low:
-            return fr
-    return "syntaxe invalide : vérifie la ponctuation (« : », parenthèses, guillemets, virgules)"
+# (la traduction des messages vit dans tp/feedback.py, partagée avec les tests)
+_fr_syntax_cause = fr_syntax_cause
 
 
 # Fonctions du TP qu'un exercice peut appeler alors qu'elles sont écrites dans un
 # AUTRE exercice (fusionnées seulement au lancement). On ne doit donc pas les
 # signaler comme « inconnues » dans l'éditeur.
 _TP_NAMES = {"is_move_valid", "is_game_over", "play", "play_rec"}
+# Noms fournis automatiquement (annoncés sur la page d'accueil).
+_PROVIDED_NAMES = {"Dict", "Iterator", "Tuple", "Pole", "Disk"}
 
 
 def _collect_defined_names(tree: ast.AST) -> set:
@@ -147,8 +120,9 @@ def _check_unknown_names(tree: ast.AST):
 
     defined  = _collect_defined_names(tree)
     builtin  = set(dir(builtins))
-    allowed  = builtin | set(keyword.kwlist) | _TP_NAMES | defined | {"__name__", "__doc__"}
-    vocab    = builtin | set(keyword.kwlist) | _TP_NAMES | defined
+    allowed  = (builtin | set(keyword.kwlist) | _TP_NAMES | _PROVIDED_NAMES | defined
+                | {"__name__", "__doc__"})
+    vocab    = builtin | set(keyword.kwlist) | _TP_NAMES | _PROVIDED_NAMES | defined
 
     # On signale le PREMIER nom inconnu dans l'ordre du code.
     unknown = [n for n in ast.walk(tree)
@@ -159,12 +133,38 @@ def _check_unknown_names(tree: ast.AST):
     n = min(unknown, key=lambda x: (x.lineno, x.col_offset))
     line, col = n.lineno, n.col_offset + 1
     sugg = difflib.get_close_matches(n.id, vocab, n=1, cutoff=0.8)
-    if sugg:
+    hint = word_hint(n.id)
+    if n.id in ("A", "B", "C"):
+        msg = (f"Ligne {line} — « {n.id} » sans guillemets est vu comme une variable. "
+               f"Pour parler du poteau, écris '{n.id}'.")
+    elif hint:
+        msg = f"Ligne {line} — {hint}"
+    elif sugg:
         msg = (f"Ligne {line} — « {n.id} » n'est pas reconnu. "
                f"Voulais-tu dire « {sugg[0]} » ?")
     else:
         msg = f"Ligne {line} — « {n.id} » n'est pas reconnu (nom ou mot-clé mal écrit ?)."
     return {"line": line, "col": col, "msg": msg}
+
+
+def _check_outside_function(tree: ast.AST):
+    """Erreur n°1 des débutants : une ligne qui utilise poles, source… mais qui n'est pas
+    décalée sous le « def » (elle est donc hors de la fonction)."""
+    from tp.feedback import PARAM_NAMES
+    assigned = {n.id for st in tree.body if not isinstance(st, (ast.FunctionDef, ast.ClassDef))
+                for n in ast.walk(st) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    for st in tree.body:
+        if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
+                           ast.Import, ast.ImportFrom)):
+            continue
+        for n in ast.walk(st):
+            if (isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)
+                    and n.id in PARAM_NAMES and n.id not in assigned):
+                return {"line": n.lineno, "col": n.col_offset + 1,
+                        "msg": (f"Ligne {n.lineno} — cette ligne n'est pas dans la fonction "
+                                f"(elle n'est pas décalée sous le « def »), donc « {n.id} » "
+                                f"n'existe pas ici. Ajoute 4 espaces au début de la ligne.")}
+    return None
 
 
 def check_syntax(code: str) -> dict:
@@ -176,10 +176,13 @@ def check_syntax(code: str) -> dict:
     """
     try:
         tree = ast.parse(code or "", "<editeur>", "exec")
+        # compile() (sans exécuter) voit aussi « return » / « yield » hors d'une fonction,
+        # que ast.parse laisse passer.
+        compile(code or "", "<editeur>", "exec")
     except SyntaxError as e:          # IndentationError / TabError en héritent
         line  = e.lineno or 1
         col   = e.offset or 1
-        cause = _fr_syntax_cause(e.msg)
+        cause = fr_syntax_cause(e.msg, e.text, line)
         prefix = "indentation" if isinstance(e, IndentationError) else "erreur d'écriture"
         return {"ok": False,
                 "error": {"line": line, "col": col,
@@ -188,11 +191,9 @@ def check_syntax(code: str) -> dict:
         # Tout autre souci au parsing : on ne dérange pas l'élève.
         return {"ok": True, "error": None}
 
-    err = _check_unknown_names(tree)
+    err = _check_outside_function(tree) or _check_unknown_names(tree)
     return {"ok": err is None, "error": err}
 
-
-import ast, textwrap
 
 def _extract_functions(code: str) -> dict:
     """
@@ -215,7 +216,7 @@ def _extract_functions(code: str) -> dict:
     for node in tree.body:
         if not isinstance(node, ast.FunctionDef):
             continue
-        if all(isinstance(n, ast.Pass) for n in node.body):
+        if is_stub(node):
             continue  # stub → ignoré
         funcs[node.name] = "\n".join(lines[node.lineno - 1:node.end_lineno])
     return funcs
@@ -227,18 +228,7 @@ def _is_recursive(code: str, func_name: str) -> bool:
     Sert à imposer une vraie solution récursive (ex. 5) : une suite de `yield`
     « à la main » (itérative) ne contient aucun appel à play_rec → refusée.
     """
-    try:
-        tree = ast.parse(textwrap.dedent(code))
-    except SyntaxError:
-        return False
-    for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef) and node.name == func_name:
-            for sub in ast.walk(node):
-                if (isinstance(sub, ast.Call)
-                        and isinstance(sub.func, ast.Name)
-                        and sub.func.id == func_name):
-                    return True
-    return False
+    return is_recursive(code, func_name)
 
 
 def _starter_function_names(code: str) -> list:

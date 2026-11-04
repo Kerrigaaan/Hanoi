@@ -89,6 +89,7 @@ FILES=(
     "tp/assets.py"
     "tp/celebration.py"
     "tp/_test_subprocess.py"
+    "tp/feedback.py"
     # Page web (template HTML)
     "tp/pages/__init__.py"
     "tp/pages/tp_page.py"

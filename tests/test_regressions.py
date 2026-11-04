@@ -350,6 +350,70 @@ def test_progress_persists(tmp_path, monkeypatch):
     assert P.get_state("eleve2")["ex3_unlocked"] is False
 
 
+def test_check_syntax_accepts_names_provided_by_the_tp():
+    # La page d'accueil annonce Dict, Iterator, Tuple, Pole, Disk comme disponibles.
+    code = "def is_move_valid(poles: Dict[str, Pole], source, destination) -> bool:\n    return True\n"
+    assert L.check_syntax(code)["ok"] is True
+
+
+def test_feedback_messages():
+    from tp import feedback as F
+    assert "MAJUSCULES" in F._explain_message(KeyError("a"))
+    assert "guillemets" in F._explain_message(NameError("name 'A' is not defined"))
+    assert "exercice 2" in F._explain_message(NameError("name 'is_move_valid' is not defined"))
+    msg = F._explain_message(TypeError("'>' not supported between instances of 'Disk' and 'Disk'"))
+    assert ".width" in msg
+
+
+def test_check_syntax_explains_unquoted_pole_name():
+    r = L.check_syntax("def f(poles):\n    return poles[A].num_disks\n")
+    assert r["ok"] is False and "'A'" in r["error"]["msg"] and r["error"]["line"] == 2
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# Relecture « élève très jeune » : erreurs de débutant bien expliquées
+# ══════════════════════════════════════════════════════════════════════════
+@pytest.mark.parametrize("line, expected", [
+    ("    Return True", "« return »"),
+    ("    If poles['A'].num_disks == 0:", "« if »"),
+    ("    si poles['A'].num_disks == 0:", "« if »"),
+    ("    retourne Vrai", "« return »"),
+    ("    return poles['B'].num_disks == 3 ou poles['C'].num_disks == 3", "« or »"),
+    ("    return poles[‘A’].num_disks == 0", "guillemet"),
+])
+def test_beginner_syntax_mistakes_are_named(line, expected):
+    r = L.check_syntax("def is_game_over(poles):\n" + line + "\n")
+    assert r["ok"] is False and expected in r["error"]["msg"] and r["error"]["line"] == 2
+
+
+def test_else_if_suggests_elif():
+    code = ("def is_game_over(poles):\n    if poles['A'].num_disks == 0:\n        return True\n"
+            "    else if poles['B'].num_disks == 0:\n        return False\n")
+    assert "elif" in L.check_syntax(code)["error"]["msg"]
+
+
+def test_deleted_def_line_and_empty_body_are_explained():
+    assert "Code de départ" in L.check_syntax("    return True\n")["error"]["msg"]
+    r = L.check_syntax("def is_game_over(poles):\n    # Écrire votre code en dessous de ce commentaire.\n")
+    assert "vide" in r["error"]["msg"]
+
+
+def test_live_checker_flags_code_outside_the_function():
+    r = L.check_syntax("def is_game_over(poles):\n    pass\nx = poles['A'].num_disks\n")
+    assert r["ok"] is False and r["error"]["line"] == 3 and "4 espaces" in r["error"]["msg"]
+    r = L.check_syntax("def is_game_over(poles):\n    pass\nreturn True\n")
+    assert r["ok"] is False and "en dehors de la fonction" in r["error"]["msg"]
+
+
+def test_error_message_never_capitalises_a_function_name():
+    from tp import feedback as F
+    try:
+        (lambda: None)(1)
+    except TypeError as e:
+        e.args = ("is_game_over() takes 0 positional arguments but 1 was given",)
+        assert F.explain_exception(e)["msg"].startswith("is_game_over()")
+
+
 # ── Serveur : requêtes abîmées ; le bac à sable a été retiré ──────────────
 def test_server_survives_bad_requests():
     import json, threading, urllib.request, urllib.error
