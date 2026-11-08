@@ -315,13 +315,15 @@ def test_check_syntax_no_false_positive_on_imports_and_comprehensions():
 # Messages d'erreur clairs (un à la fois)
 # ──────────────────────────────────────────────────────────────────────────
 def test_syntax_error_message():
-    ok, msg = L.run_test("ex1", {"ex1": "def is_game_over(poles)\n    return True\n"})
-    assert ok is False and "criture" in msg          # "Erreur d'écriture ..."
+    r = L.run_test("ex1", {"ex1": "def is_game_over(poles)\n    return True\n"})
+    assert r["ok"] is False and "criture" in r["message"]   # "erreur d'écriture ..."
+    assert r["error"]["line"] == 1
 
 
 def test_name_error_for_misnamed_function():
-    ok, msg = L.run_test("ex1", {"ex1": "def is_gameover(poles):\n    return True\n"})
-    assert ok is False and "is_game_over" in msg
+    r = L.run_test("ex1", {"ex1": "def is_gameover(poles):\n    return True\n"})
+    assert r["ok"] is False and "is_game_over" in r["message"]
+    assert "is_gameover" in r["message"]                     # montre ce que l'élève a écrit
 
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -329,11 +331,15 @@ def test_name_error_for_misnamed_function():
 # ──────────────────────────────────────────────────────────────────────────
 def test_strict_is_game_over_rejects_B():
     import tests as student_tests
+    def main_ok(cases):
+        return all(c["ok"] for c in cases if not c["bonus"])
     strict = lambda poles: poles["C"].num_disks == 3
-    student_tests.test_is_game_over(strict, strict=True)        # ne doit pas lever
+    assert main_ok(student_tests.check_is_game_over(strict, strict=True))
     lenient = lambda poles: poles["B"].num_disks == 3 or poles["C"].num_disks == 3
-    with pytest.raises(AssertionError):
-        student_tests.test_is_game_over(lenient, strict=True)
+    cases = student_tests.check_is_game_over(lenient, strict=True)
+    assert not main_ok(cases)
+    ko = next(c for c in cases if not c["ok"])
+    assert "B" in ko["label"]
 
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -348,6 +354,169 @@ def test_progress_persists(tmp_path, monkeypatch):
     monkeypatch.setattr(P, "_data", None)                       # simule un redémarrage
     assert P.get_state("eleve1")["ex3_unlocked"] is True
     assert P.get_state("eleve2")["ex3_unlocked"] is False
+
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# Aide au code : bouton « Tester » (rapport par cas, erreurs expliquées, print)
+# ══════════════════════════════════════════════════════════════════════════
+IV_OK = ("def is_move_valid(poles, source, destination):\n"
+         "    if poles[source].num_disks == 0:\n        return False\n"
+         "    if poles[destination].num_disks == 0:\n        return True\n"
+         "    return poles[destination].upper_disk.width > poles[source].upper_disk.width\n")
+GO_LENIENT_ANY = ("def is_game_over(poles):\n"
+                  "    t = poles['A'].num_disks + poles['B'].num_disks + poles['C'].num_disks\n"
+                  "    return poles['B'].num_disks == t or poles['C'].num_disks == t\n")
+GO_STRICT_ANY = ("def is_game_over(poles):\n"
+                 "    t = poles['A'].num_disks + poles['B'].num_disks + poles['C'].num_disks\n"
+                 "    return poles['C'].num_disks == t\n")
+PLAY_ITER = ("def play(num_disks, poles):\n"
+             "    paires = [('A', 'B'), ('A', 'C'), ('B', 'C')]\n"
+             "    while True:\n"
+             "        for x, y in paires:\n"
+             "            if is_move_valid(poles, x, y):\n                yield (x, y)\n"
+             "            else:\n                yield (y, x)\n")
+PLAY_PARITY = PLAY_ITER.replace(
+    "    paires = [('A', 'B'), ('A', 'C'), ('B', 'C')]\n",
+    "    if num_disks % 2 == 0:\n        paires = [('A', 'B'), ('A', 'C'), ('B', 'C')]\n"
+    "    else:\n        paires = [('A', 'C'), ('A', 'B'), ('B', 'C')]\n")
+
+
+def test_print_checkmark_cannot_fake_success():
+    # Avant : un simple print('✅') dans le code de l'élève suffisait à réussir.
+    r = L.run_test("ex1", {"ex1": "def is_game_over(poles):\n    print('✅')\n    return False\n"})
+    assert r["ok"] is False
+    assert "✅" in r["console"]          # le print est montré… à part, dans la console
+
+
+def test_student_prints_shown_in_console_not_in_message():
+    code = GO_LENIENT_ANY.replace("    t =", "    print('debug', poles['A'].num_disks)\n    t =")
+    r = L.run_test("ex1", {"ex1": code})
+    assert r["ok"] is True
+    assert "debug 3" in r["console"] and "debug" not in r["message"]
+
+
+def test_report_lists_every_case():
+    r = L.run_test("ex2", {"ex2": IV_OK})
+    assert r["ok"] is True
+    assert len(r["cases"]) >= 8 and all(c["ok"] for c in r["cases"])
+    assert all("poles" in c and "call" in c for c in r["cases"])
+
+
+def test_missing_return_is_explained():
+    r = L.run_test("ex1", {"ex1": "def is_game_over(poles):\n    poles['A'].num_disks == 0\n"})
+    assert r["ok"] is False
+    assert any("return" in c.get("hint", "") for c in r["cases"])
+
+
+def test_stub_is_reported_as_not_written():
+    ex1 = next(e for e in EXERCISES if e["id"] == "ex1")
+    r = L.run_test("ex1", {"ex1": ex1["starter"]})
+    assert r["ok"] is False and "pass" in r["message"]
+
+
+def test_syntax_error_line_is_relative_to_the_exercise():
+    # Avant : le code de l'ex. 2 était collé devant celui de l'ex. 4 → mauvais n° de ligne.
+    codes = {"ex1": GO_LENIENT_ANY, "ex2": IV_OK + "\n\n\n\n",
+             "ex4": "def is_game_over(poles):\n    return True\n\ndef play(num_disks, poles)\n    pass\n"}
+    r = L.run_test("ex4", codes)
+    assert r["ok"] is False
+    assert r["error"] == {"ex_id": "ex4", "line": 4, "msg": r["error"]["msg"]}
+    assert "Ligne 4" in r["message"]
+
+
+def test_broken_earlier_exercise_is_a_warning_not_a_blocker():
+    codes = {"ex1": "def is_game_over(poles)\n    pass", "ex2": IV_OK}
+    r = L.run_test("ex2", codes)
+    assert r["ok"] is True
+    assert r["warnings"] and "exercice 1" in r["warnings"][0]
+
+
+def test_runtime_error_is_located_and_explained():
+    code = ("def is_move_valid(poles, source, destination):\n"
+            "    if poles[source].num_disks == 0:\n        return False\n"
+            "    return poles[destination].upper_disk.width > poles[source].upper_disk.width\n")
+    r = L.run_test("ex2", {"ex2": code})
+    assert r["ok"] is False
+    assert r["error"]["ex_id"] == "ex2" and r["error"]["line"] == 4
+    assert "poteau vide" in r["error"]["msg"]
+
+
+def test_pole_name_used_instead_of_pole_is_explained():
+    r = L.run_test("ex2", {"ex2": "def is_move_valid(poles, source, destination):\n"
+                                  "    return source.num_disks > 0\n"})
+    assert "poles[source]" in r["error"]["msg"]
+
+
+def test_hardcoded_three_disks_only_fails_bonus_cases():
+    code = "def is_game_over(poles):\n    return poles['B'].num_disks == 3 or poles['C'].num_disks == 3\n"
+    r = L.run_test("ex1", {"ex1": code})
+    assert r["ok"] is True                                    # critère de réussite inchangé
+    assert any(c["bonus"] and not c["ok"] for c in r["cases"])
+    assert "bonus" in r["message"]
+
+
+def test_play_can_be_tested_without_pygame():
+    r = L.run_test("ex3", {"ex1": GO_LENIENT_ANY, "ex2": IV_OK, "ex3": PLAY_ITER})
+    assert r["ok"] is True
+    main = [c for c in r["cases"] if not c["bonus"]]
+    assert main[0]["got"] == "tour sur B en 7 coups" and len(main[0]["moves"]) == 7
+
+
+def test_play_illegal_move_is_shown():
+    r = L.run_test("ex3", {"ex1": GO_LENIENT_ANY, "ex2": IV_OK,
+                           "ex3": "def play(num_disks, poles):\n    yield ('A', 'B')\n    yield ('A', 'B')\n"})
+    assert r["ok"] is False and "Coup n°2" in r["message"]
+    case = r["cases"][0]
+    assert case["next_move"] == ["A", "B"] and case["poles"]["B"] == [1]
+
+
+def test_play_return_instead_of_yield_is_explained():
+    r = L.run_test("ex3", {"ex1": GO_LENIENT_ANY, "ex2": IV_OK,
+                           "ex3": "def play(num_disks, poles):\n    return ('A', 'B')\n"})
+    assert r["ok"] is False and "yield" in r["message"]
+
+
+def test_infinite_loop_is_stopped_quickly_with_its_line():
+    import time
+    t0 = time.time()
+    r = L.run_test("ex3", {"ex1": GO_LENIENT_ANY, "ex2": IV_OK,
+                           "ex3": "def play(num_disks, poles):\n    while True:\n        x = 1\n    yield ('A', 'B')\n"})
+    assert time.time() - t0 < L.TEST_TIMEOUT
+    assert r["ok"] is False and r["error"]["line"] == 2
+
+
+def test_ex4_tells_when_tower_lands_on_B():
+    # Le play() de l'ex. 3 recopié tel quel : la tour finit sur B avec 3 disques.
+    codes = {"ex1": GO_LENIENT_ANY, "ex2": IV_OK, "ex3": PLAY_ITER,
+             "ex4": GO_STRICT_ANY + "\n" + PLAY_ITER}
+    r = L.run_test("ex4", codes)
+    assert r["ok"] is False
+    ko = next(c for c in r["cases"] if not c["ok"] and not c["bonus"])
+    assert "arrivée sur B" in ko["hint"] and "parité" in ko["hint"]
+
+
+def test_ex4_correct_solution_passes():
+    codes = {"ex1": GO_LENIENT_ANY, "ex2": IV_OK, "ex3": PLAY_ITER,
+             "ex4": GO_STRICT_ANY + "\n" + PLAY_PARITY}
+    r = L.run_test("ex4", codes)
+    assert r["ok"] is True and all(c["ok"] for c in r["cases"])
+
+
+def test_ex5_test_refuses_iterative_and_explains_missing_base_case():
+    base = {"ex1": GO_LENIENT_ANY, "ex2": IV_OK, "ex4": GO_STRICT_ANY}
+    r = L.run_test("ex5", dict(base, ex5=PLAY_REC_ITERATIVE))
+    assert r["ok"] is False and "récursive" in r["message"]
+    no_base = PLAY_REC.replace("    if num_disks == 0:\n        return\n", "")
+    r = L.run_test("ex5", dict(base, ex5=no_base))
+    assert r["ok"] is False and "cas de base" in r["message"]
+    r = L.run_test("ex5", dict(base, ex5=PLAY_REC))
+    assert r["ok"] is True
+
+
+def test_input_does_not_block_the_test():
+    r = L.run_test("ex1", {"ex1": "def is_game_over(poles):\n    input('?')\n    return True\n"})
+    assert r["ok"] is False and "input()" in r["error"]["msg"]
 
 
 def test_check_syntax_accepts_names_provided_by_the_tp():
@@ -403,6 +572,60 @@ def test_live_checker_flags_code_outside_the_function():
     assert r["ok"] is False and r["error"]["line"] == 3 and "4 espaces" in r["error"]["msg"]
     r = L.check_syntax("def is_game_over(poles):\n    pass\nreturn True\n")
     assert r["ok"] is False and "en dehors de la fonction" in r["error"]["msg"]
+
+
+def test_wrong_case_and_french_names_at_runtime():
+    r = L.run_test("ex1", {"ex1": "def is_game_over(poles):\n    return TRUE\n"})
+    assert "« True »" in r["error"]["msg"]
+    assert "« True »" in L.check_syntax("def f(poles):\n    return Vrai\n")["error"]["msg"]
+
+
+@pytest.mark.parametrize("body, expected", [
+    ("    return 'True'\n", "enlève les guillemets"),
+    ("    print(poles['C'].num_disks == 3)\n", "remplace « print(...) »"),
+    ("    yield poles['C'].num_disks == 3\n", "« return »"),
+    ("    return poles.A.num_disks == 0\n", "poles['A']"),
+    ("    return poles('A').num_disks == 0\n", "crochets"),
+])
+def test_wrong_return_values_are_explained(body, expected):
+    r = L.run_test("ex1", {"ex1": "def is_game_over(poles):\n" + body})
+    assert r["ok"] is False
+    assert any(expected in c.get("hint", "") for c in r["cases"]), r["cases"][0].get("hint")
+
+
+def test_stub_with_code_in_comment_or_not_indented():
+    r = L.run_test("ex1", {"ex1": "def is_game_over(poles):\n    # Écrire votre code en dessous de ce "
+                                  "commentaire. return poles['C'].num_disks == 3\n    pass\n"})
+    assert "commentaire" in r["message"]
+    r = L.run_test("ex1", {"ex1": "def is_game_over(poles):\n    pass\nx = 1\n"})
+    assert "pas décalé" in r["message"] and r["error"]["line"] == 3
+
+
+def test_def_line_with_wrong_parameters():
+    r = L.run_test("ex2", {"ex2": "def is_move_valid(poles, source):\n    return True\n"})
+    assert r["ok"] is False and "def is_move_valid(poles, source, destination):" in r["message"]
+    # play_rec sans valeurs par défaut : le jeu l'appelle avec 2 valeurs seulement
+    no_defaults = PLAY_REC.replace("start='A', middle='B', end='C'", "start, middle, end")
+    r = L.run_test("ex5", {"ex1": GO_LENIENT_ANY, "ex2": IV_OK, "ex4": GO_STRICT_ANY, "ex5": no_defaults})
+    assert r["ok"] is False and "start='A'" in r["message"]
+
+
+def test_module_level_use_of_a_parameter():
+    r = L.run_test("ex1", {"ex1": GO_LENIENT_ANY + "print(poles)\n"})
+    assert "n'existe qu'à l'intérieur de la fonction" in r["message"]
+
+
+def test_play_weird_yields_never_crash_the_tester():
+    base = {"ex1": GO_LENIENT_ANY, "ex2": IV_OK}
+    r = L.run_test("ex3", dict(base, ex3="def play(num_disks, poles):\n    yield (['A'], 'B')\n"))
+    assert "Erreur inattendue" not in r["message"]
+    r = L.run_test("ex3", dict(base, ex3="def play(num_disks, poles):\n    yield ('A', 'B'), ('A', 'C')\n"))
+    assert "un seul coup" in r["message"]
+    r = L.run_test("ex3", dict(base, ex3="def play(num_disks, poles):\n    print(('A', 'B'))\n"))
+    assert "print()" in r["message"] and "yield" in r["message"]
+    # « yield 'AB' » fonctionne dans la fenêtre de jeu : le test l'accepte aussi
+    r = L.run_test("ex3", dict(base, ex3="def play(num_disks, poles):\n    yield 'AB'\n    yield 'AC'\n"))
+    assert r["cases"][0]["moves"] == [["A", "B"], ["A", "C"]]
 
 
 def test_error_message_never_capitalises_a_function_name():

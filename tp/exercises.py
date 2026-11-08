@@ -1,4 +1,18 @@
 # Liste des exercices du TP — données pures
+#
+# Clés d'un exercice :
+#   id, num, title, code_label, instructions (lignes HTML), starter (code de départ)
+#   unlock_after  : exercice (ou "ex3_run" = jeu lancé avec succès) qui le débloque
+#   has_launch    : bouton « Lancer le jeu »
+#   checks        : vérifications du bouton « Tester » (voir tests/__init__.py → run_check)
+#                   • {"kind": "is_game_over", "strict": bool}
+#                   • {"kind": "is_move_valid"}
+#                   • {"kind": "play", "func": "play"|"play_rec", "strict": bool,
+#                      "sizes": [3] (bloquants), "bonus_sizes": [...] (pour aller plus loin),
+#                      "strict_hint": "... {parity} ..."}
+#   must_recurse  : nom d'une fonction qui doit s'appeler elle-même (ex. 5)
+#   needs         : (historique) exercices dont le code est nécessaire
+
 
 EXERCISES = [
     {
@@ -25,8 +39,7 @@ EXERCISES = [
             "S'il y a 3 disques sur le poteau A, cette expression vaut <code>3</code>.",
         ],
         "starter": "def is_game_over(poles):\n    # Écrire votre code en dessous de ce commentaire.\n    pass\n",
-        "check_setup": "from tests import check_is_game_over\nfrom engine import Pole, Disk",
-        "check_call":  "check_is_game_over(is_game_over)",
+        "checks": [{"kind": "is_game_over", "strict": False}],
         "needs": [],
     },
     {
@@ -53,8 +66,7 @@ EXERCISES = [
             "<code>poles['A'].upper_disk.width</code> → vaut <code>5.0</code> si le disque au sommet du poteau A a un diamètre de 5.",
         ],
         "starter": "def is_move_valid(poles, source, destination):\n    # Écrire votre code en dessous de ce commentaire.\n    pass\n",
-        "check_setup": "from tests import check_is_move_valid\nfrom engine import Pole, Disk",
-        "check_call":  "check_is_move_valid(is_move_valid)",
+        "checks": [{"kind": "is_move_valid"}],
         "needs": [],
     },
     {
@@ -84,8 +96,8 @@ EXERCISES = [
             "<b>N'hésite pas à utiliser <code>is_move_valid()</code> de l'exercice 2 !</b>",
         ],
         "starter": "def play(num_disks, poles):\n    # Écrire votre code en dessous de ce commentaire.\n    pass\n",
-        "check_setup": None,
-        "check_call":  None,
+        "checks": [{"kind": "play", "func": "play", "strict": False,
+                    "sizes": [3], "bonus_sizes": [1, 2, 4, 5]}],
         "needs": ["ex2"],
     },
     {
@@ -109,8 +121,12 @@ EXERCISES = [
             "Observe ce que donne ton algorithme de l'exercice 3 avec un nombre pair et un nombre impair de disques pour trouver le changement à appliquer.",
         ],
         "starter": "def is_game_over(poles):\n    # Écrire votre code en dessous de ce commentaire.\n    pass\n\n\ndef play(num_disks, poles):\n    # Écrire votre code en dessous de ce commentaire.\n    pass\n",
-        "check_setup": "from tests import check_is_game_over\nfrom engine import Pole, Disk",
-        "check_call":  "check_is_game_over(is_game_over, strict=True)",
+        "checks": [
+            {"kind": "is_game_over", "strict": True},
+            {"kind": "play", "func": "play", "strict": True,
+             "sizes": [3, 4], "bonus_sizes": [1, 2, 5],
+             "strict_hint": "Avec un {parity} de disques, ta tour n'arrive pas sur C : l'ordre des paires doit dépendre de la parité (num_disks % 2)."},
+        ],
         "needs": ["ex2"],
     },
     {
@@ -143,8 +159,10 @@ EXERCISES = [
             "<b>Cas de base (condition d'arrêt) :</b> si <code>num_disks == 0</code>, il n'y a rien à faire.",
         ],
         "starter": "def play_rec(num_disks, poles, start='A', middle='B', end='C'):\n    # Écrire votre code en dessous de ce commentaire.\n    pass\n",
-        "check_setup": None,
-        "check_call":  None,
+        "checks": [{"kind": "play", "func": "play_rec", "strict": True,
+                    "sizes": [3], "bonus_sizes": [1, 2, 4, 5],
+                    "strict_hint": "Vérifie l'ordre de start, middle et end dans tes deux appels « yield from »."}],
+        "must_recurse": "play_rec",
         "needs": ["ex2"],
     },
 ]

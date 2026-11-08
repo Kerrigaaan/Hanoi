@@ -58,7 +58,7 @@ EXS.forEach((ex, idx) => {
   card.className = 'card' + (ex.unlock_after ? ' locked' : '');
   card.id = 'card-' + ex.id;
 
-  const hasTest   = !!ex.check_call;
+  const hasTest   = !!ex.has_test;
   const hasLaunch = ex.has_launch;
 
   card.innerHTML = `
@@ -83,19 +83,23 @@ EXS.forEach((ex, idx) => {
     <div class="card-actions">
       ${hasTest
         ? `<button class="test-btn" id="tbtn-${ex.id}" title="Raccourci : Ctrl+Entrée"
-               onclick="runTest('${ex.id}')">▶ Tester</button>
-           <span class="result" id="r${ex.id}"></span>`
+               onclick="runTest('${ex.id}')">▶ Tester</button>`
         : ''}
       ${hasLaunch
         ? `<button class="run-btn" id="lbtn-${ex.id}"
                onclick="launchEx('${ex.id}')"
                ${ex.unlock_after ? 'disabled' : ''}>
              Lancer le jeu
-           </button>
-           <span class="launch-result" id="lr${ex.id}"></span>`
+           </button>`
         : ''}
       <span class="kbd-tip"><kbd>Ctrl</kbd>+<kbd>Entrée</kbd> pour ${hasTest ? 'tester' : 'lancer'}</span>
-    </div>`;
+    </div>
+    <div class="result-line">
+      ${hasTest ? `<span class="result" id="r${ex.id}" aria-live="polite"></span>` : ''}
+      ${hasLaunch ? `<span class="launch-result" id="lr${ex.id}" aria-live="polite"></span>` : ''}
+    </div>
+    <div class="test-report hidden" id="tr${ex.id}"></div>
+    <div class="console hidden" id="con${ex.id}"></div>`;
 
   list.appendChild(card);
 
@@ -201,13 +205,18 @@ function hlErrUpdate(exId, errLine) {
 }
 
 // Affiche (ou efface) le message d'erreur clair sous l'éditeur + le soulignement.
-function showCodeError(exId, error) {
+// source = 'syntax' (vérification en direct) ou 'test' (erreur trouvée par « Tester »).
+const _errFrom = {};   // exId → {source, code} : d'où vient l'erreur affichée
+function showCodeError(exId, error, source) {
   const box = document.getElementById('ce' + exId);
+  const ta = document.getElementById('c' + exId);
   if (!error) {
+    delete _errFrom[exId];
     if (box) { box.classList.add('hidden'); box.textContent = ''; }
     hlErrUpdate(exId, 0);
     return;
   }
+  _errFrom[exId] = { source: source || 'syntax', code: ta ? ta.value : '' };
   if (box) { box.classList.remove('hidden'); box.textContent = '✗ ' + error.msg; }
   hlErrUpdate(exId, error.line);
 }
@@ -224,7 +233,11 @@ async function checkSyntax(exId) {
     });
     d = await res.json();
   } catch { return; }   // serveur injoignable : on ne dérange pas l'élève
-  showCodeError(exId, d.ok ? null : d.error);
+  // Syntaxe correcte mais erreur trouvée par « Tester » sur ce même code : on la garde
+  // (sinon la vérification en direct, un peu en retard, effacerait le résultat du test).
+  const from = _errFrom[exId];
+  if (d.ok && from && from.source === 'test' && from.code === ta.value) return;
+  showCodeError(exId, d.ok ? null : d.error, 'syntax');
 }
 
 function scheduleSyntaxCheck(exId) {
@@ -321,7 +334,7 @@ function editorKeydown(e) {
   if (mod && e.key === 'Enter') {
     e.preventDefault();
     const ex = exById(exId);
-    if (ex && ex.check_call) runTest(exId);
+    if (ex && ex.has_test) runTest(exId);
     else if (ex && ex.has_launch) launchEx(exId);
     return;
   }
@@ -413,11 +426,114 @@ function unlock(exId) {
   setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
 }
 
+// ── Rapport de test : un cas par ligne, avec un mini-dessin des poteaux ──
+const MB_COLORS = ['#dc4646', '#e68c32', '#d2c332', '#50b450', '#3c82d2', '#8c50c8', '#c850a0'];
+
+function miniBoard(poles, nextMove) {
+  if (!poles) return '';
+  const all = ['A', 'B', 'C'].flatMap(p => poles[p] || []);
+  const max = Math.max(1, ...all);
+  const height = Math.max(3, all.length) * 15 + 12;
+  const pole = p => {
+    const disks = (poles[p] || []).map(w => {
+      const pct = 28 + 72 * (w / max);
+      const color = MB_COLORS[Math.max(0, Math.round(max - w)) % MB_COLORS.length];
+      return `<div class="mb-disk" data-size="${w}" style="width:${pct}%;background-color:${color}" title="disque de taille ${w}">${w}</div>`;
+    }).join('');
+    const role = nextMove ? (nextMove[0] === p ? ' mb-src' : nextMove[1] === p ? ' mb-dst' : '') : '';
+    return `<div class="mb-pole${role}"><div class="mb-stack" style="height:${height}px">`
+         + `<div class="mb-rod"></div>${disks}</div><div class="mb-name">${p}</div></div>`;
+  };
+  return `<div class="mini-board" aria-label="état des poteaux">${pole('A')}${pole('B')}${pole('C')}</div>`;
+}
+
+function movesHtml(c) {
+  const LIMIT = 64;
+  const mv = c.moves || [];
+  let html = mv.slice(0, LIMIT).map((m, i) => `<span class="mv">${i + 1}. ${esc(m[0])}→${esc(m[1])}</span>`).join('');
+  if (mv.length > LIMIT) html += `<span class="mv more">… (${mv.length} coups)</span>`;
+  if (c.next_move) html += `<span class="mv bad">${mv.length + 1}. ${esc(c.next_move[0])}→${esc(c.next_move[1])} ✗</span>`;
+  return html;
+}
+
+function caseHtml(c, open, exId, idx) {
+  const state = c.ok ? "is-ok" : (c.bonus ? "is-warn" : "is-ko");
+  const icon = c.ok ? '✅' : (c.bonus ? '⚠️' : '❌');
+  const showMoves = (c.moves && c.moves.length) || c.next_move;
+  return `<details class="rep-case ${state}"${open ? ' open' : ''}>
+    <summary>
+      <span class="rep-ic">${icon}</span>
+      <span class="rep-lbl">${esc(c.label)}</span>
+      <code class="rep-call">${esc(c.call)}</code>
+      <span class="rep-arrow">→</span>
+      <code class="rep-got">${esc(c.got)}</code>
+    </summary>
+    <div class="rep-body">
+      ${miniBoard(c.poles, c.next_move)}
+      <div class="rep-info">
+        <div class="rep-row"><span class="k">Appel</span><code>${esc(c.call)}</code></div>
+        <div class="rep-row"><span class="k">Attendu</span><code>${esc(c.expected)}</code></div>
+        <div class="rep-row"><span class="k">Obtenu</span><code>${esc(c.got)}</code></div>
+        ${showMoves ? `<div class="rep-row"><span class="k">Coups</span><span class="moves">${movesHtml(c)}</span></div>` : ''}
+        ${c.hint ? `<div class="rep-hint">💡 ${esc(c.hint)}</div>` : ''}
+      </div>
+    </div>
+  </details>`;
+}
+
+function renderReport(exId, d) {
+  const box = document.getElementById('tr' + exId);
+  if (!box) return;
+  const cases = d.cases || [], warns = d.warnings || [];
+  if (!cases.length && !warns.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  // On ouvre le premier cas raté (bloquant de préférence), les autres restent repliés.
+  const firstKo = cases.find(c => !c.ok && !c.bonus) || cases.find(c => !c.ok);
+  const main = cases.filter(c => !c.bonus), bonus = cases.filter(c => c.bonus);
+  const nOk = main.filter(c => c.ok).length;
+  let html = warns.map(w => `<div class="rep-warn">${esc(w)}</div>`).join('');
+  const at = c => cases.indexOf(c);
+  if (main.length) {
+    html += `<div class="rep-title"><span>Cas testés : <span class="rep-count" data-to="${nOk}" data-total="${main.length}">${nOk}</span>/${main.length} réussi${nOk > 1 ? 's' : ''}</span>`
+          + `<span class="rep-tip">clique sur un cas pour voir le détail</span></div>`;
+    html += main.map(c => caseHtml(c, c === firstKo, exId, at(c))).join('');
+  }
+  if (bonus.length) {
+    html += `<div class="rep-title rep-bonus">Pour aller plus loin <span class="rep-tip">ces cas ne bloquent pas l'exercice</span></div>`;
+    html += bonus.map(c => caseHtml(c, c === firstKo, exId, at(c))).join('');
+  }
+  box.innerHTML = html;
+  box.classList.remove('hidden');
+  if (typeof motionReport === 'function') motionReport(box);
+}
+
+// Ce que l'élève a affiché avec print()
+function renderConsole(exId, text, when) {
+  const box = document.getElementById('con' + exId);
+  if (!box) return;
+  if (!text) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="con-head">🖨️ Ce que ton code a affiché avec <code>print()</code> ${when}</div>`
+                + `<pre>${esc(text)}</pre>`;
+  box.classList.remove('hidden');
+}
+
 // ── teste un exercice ────────────────────────────────────────
+function isLocked(id) {
+  const card = document.getElementById('card-' + id);
+  return !card || card.classList.contains('locked');
+}
+
+const _testing = {};   // exId → test en cours (évite 10 tests si on martèle Ctrl+Entrée)
 async function runTest(id) {
   const r = document.getElementById('r' + id);
+  const btn = document.getElementById('tbtn-' + id);
+  if (!r || isLocked(id) || _testing[id]) return;
+  _testing[id] = true;
+  try { await runTestNow(id, r, btn); } finally { _testing[id] = false; }
+}
+async function runTestNow(id, r, btn) {
   r.className = 'result run';
-  r.textContent = '⏳ en cours…';
+  r.textContent = '⏳ Test en cours…';
+  if (btn) btn.disabled = true;
 
   let d;
   try {
@@ -429,14 +545,29 @@ async function runTest(id) {
     d = await res.json();
   } catch {
     r.className = 'result err';
-    r.textContent = '❌ Serveur inaccessible.';
+    r.textContent = '❌ Serveur inaccessible. Le programme python tp_hanoi.py est-il toujours lancé ?';
+    if (btn) btn.disabled = false;
     return;
   }
+  if (btn) btn.disabled = false;
 
+  const ex = exById(id);
   r.className = 'result ' + (d.ok ? 'ok' : 'err');
-  r.textContent = d.message;
+  r.textContent = d.message + (d.ok && ex.has_launch
+    ? ' Clique maintenant sur « Lancer le jeu » pour voir ton bot jouer et valider l\'exercice.'
+    : '');
+  renderReport(id, d);
+  renderConsole(id, d.console, 'pendant le test');
 
-  if (d.ok && !passed[id]) {
+  // Erreur localisée : soulignée dans le bon éditeur (parfois un exercice précédent)
+  if (d.error && d.error.line) {
+    showCodeError(d.error.ex_id || id, { line: d.error.line, msg: d.error.msg }, 'test');
+  } else if (d.ok) {
+    showCodeError(id, null);
+  }
+
+  // Exos 1-2 : le test valide l'exercice. Exos 3-5 : c'est le jeu gagné qui valide.
+  if (d.ok && !ex.has_launch && !passed[id]) {
     passed[id] = true;
     // marque la carte comme réussie (accent vert + « pop » de la pastille)
     const card = document.getElementById('card-' + id);

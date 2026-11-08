@@ -12,6 +12,7 @@
   .hanoi-drawer { width: 300px; transform: translateX(300px); }
   .code-wrap { margin: 0 12px; }
   textarea, .hl, .hl-err { font-size: 15px; }   /* .hl-err aussi : sinon le soulignement se décale */
+  .test-report, .console, .result-line { margin-left: 12px; margin-right: 12px; }
   .fun-board { height: 280px; }
 }
 

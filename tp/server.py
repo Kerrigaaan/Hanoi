@@ -82,8 +82,9 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/tp":
             # Page des exercices
             ex_json = json.dumps(
-                [{k: ex[k] for k in
-                  ("id","num","title","instructions","starter","check_call","unlock_after","has_launch","code_label")}
+                [dict({k: ex[k] for k in
+                       ("id","num","title","instructions","starter","unlock_after","has_launch","code_label")},
+                      has_test=bool(ex.get("checks")))
                  for ex in EXERCISES], ensure_ascii=False)
             page = HTML.replace("%EXERCISES_JSON%", ex_json).encode("utf-8")
             self.send_response(200)
@@ -116,8 +117,9 @@ class Handler(BaseHTTPRequestHandler):
             # Vérification de syntaxe « en direct » pour l'éditeur (souligné rouge).
             self._send_json(check_syntax(data.get("code", "")))
         elif path == "/api/test":
-            ok, msg = run_test(data.get("ex_id", ""), data.get("codes", {}))
-            self._send_json({"ok": ok, "message": msg})
+            ex_id  = data.get("ex_id", "")
+            result = run_test(ex_id, data.get("codes", {}))
+            self._send_json(result)
         elif path == "/api/launch":
             ok, msg, game_ok = launch_pygame(data.get("codes", {}), ex_id=data.get("ex_id", ""))
             ex_id = data.get("ex_id", "")

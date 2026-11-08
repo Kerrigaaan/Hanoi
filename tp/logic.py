@@ -1,5 +1,5 @@
 # Logique Python : tests, assemblage du code élève, lancement pygame
-import os, sys, io, builtins, traceback, tempfile, subprocess, ast, textwrap, json, keyword, difflib
+import os, sys, builtins, traceback, tempfile, subprocess, ast, textwrap, json, keyword, difflib
 
 from tp.exercises   import EXERCISES
 from tp.assets      import _ZERG_B64
@@ -13,26 +13,49 @@ NUM_DISKS = 3
 # Le code de l'élève s'exécute dans un sous-process : un timeout l'empêche de
 # geler le serveur (boucle infinie), et l'isole du process principal.
 TEST_RUNNER    = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_test_subprocess.py")
-TEST_TIMEOUT   = 5     # secondes — un test ne doit jamais durer plus longtemps
+TEST_TIMEOUT   = 10    # secondes — filet de sécurité (chaque appel de l'élève est
+                       # déjà limité à 1 s dans tests/__init__.py)
 LAUNCH_TIMEOUT = 300   # secondes — partie pygame interactive (généreux), borne les runaway
 _RESULT_MARKER = "__RESULT__"
+# Sous-process en UTF-8 quelle que soit la locale du poste (✅, accents…)
+_CHILD_ENV = dict(os.environ, PYTHONIOENCODING="utf-8")
 
-def run_test(ex_id, codes_by_id):
-    ex = next((e for e in EXERCISES if e["id"] == ex_id), None)
-    if not ex:               return False, "Exercice introuvable."
-    if not ex["check_call"]: return True,  "Testé au lancement du jeu."
+def _result(ok, message, **extra):
+    """Format de réponse du bouton « Tester » (voir tp/_test_subprocess.py)."""
+    out = {"ok": ok, "message": message, "cases": [], "warnings": [],
+           "error": None, "console": ""}
+    out.update(extra)
+    return out
 
-    needed = list(ex.get("needs", [])) + [ex_id]
-    code   = "\n\n".join(codes_by_id.get(i, "").strip() for i in needed if i in codes_by_id)
 
+def _starter_defs(code: str) -> dict:
+    """{nom: « def nom(params): »} — la première ligne de chaque fonction du starter."""
+    lines = code.splitlines()
+    return {name: lines[node.lineno - 1].strip()
+            for name, node in top_level_functions(code).items()}
+
+
+def _payload(ex, codes_by_id, **extra):
+    """Données envoyées à l'exécuteur : le code de tous les exercices jusqu'à celui-ci
+    (inclus), comme au lancement, pour que play() puisse utiliser is_move_valid(), etc."""
+    ids = [e["id"] for e in EXERCISES]
+    ids = ids[:ids.index(ex["id"]) + 1]
     payload = {
-        "base_dir":        BASE_DIR,
-        "code":            code,
-        "check_setup":     ex["check_setup"],
-        "check_call":      ex["check_call"],
-        "expected_names":  _starter_function_names(ex["starter"]),
+        "base_dir":     BASE_DIR,
+        "ex_id":        ex["id"],
+        "sources":      [[i, str(codes_by_id.get(i) or "")] for i in ids],
+        "nums":         {e["id"]: e["num"] for e in EXERCISES},
+        "required":     _starter_function_names(ex["starter"]),
+        "starter_defs": _starter_defs(ex["starter"]),
+        "checks":       ex.get("checks", []),
+        "must_recurse": ex.get("must_recurse"),
     }
+    payload.update(extra)
+    return payload
 
+
+def _call_runner(payload):
+    """Lance tp/_test_subprocess.py et renvoie son résultat (dict), ou un message d'erreur."""
     tmp = None
     try:
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
@@ -40,34 +63,53 @@ def run_test(ex_id, codes_by_id):
             tmp = f.name
         proc = subprocess.run(
             [sys.executable, TEST_RUNNER, tmp],
-            capture_output=True, text=True, timeout=TEST_TIMEOUT,
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=TEST_TIMEOUT,
+            stdin=subprocess.DEVNULL,      # un input() de l'élève échoue au lieu de bloquer
+            env=_CHILD_ENV,
         )
     except subprocess.TimeoutExpired:
-        return False, ("❌ Ton code met trop de temps à répondre (plus de "
-                       f"{TEST_TIMEOUT} s). As-tu une boucle qui ne s'arrête jamais "
-                       "(par ex. « while True » sans condition de sortie) ?")
+        return _result(False, "❌ Ton code met trop de temps à répondre (plus de "
+                              f"{TEST_TIMEOUT} s). As-tu une boucle qui ne s'arrête jamais "
+                              "(par ex. « while True » sans yield ni return) ?")
     except Exception:
         lines = traceback.format_exc().strip().splitlines()
         last  = next((l for l in reversed(lines) if l.strip()), "Erreur inconnue")
-        return False, f"❌ {last}"
+        return _result(False, f"❌ {last}")
     finally:
         if tmp:
             try: os.unlink(tmp)
             except Exception: pass
 
-    # Le runner écrit son résultat JSON après le marqueur. On prend la dernière
-    # occurrence pour ignorer un éventuel affichage parasite du code de l'élève.
+    # Le runner écrit son résultat JSON après le marqueur (dernière occurrence).
     out = proc.stdout or ""
     idx = out.rfind(_RESULT_MARKER)
     if idx == -1:
         err  = (proc.stderr or "").strip().splitlines()
         last = err[-1] if err else "Erreur inconnue lors du test."
-        return False, f"❌ {last}"
+        if "No module named 'pygame'" in (proc.stderr or ""):
+            last = ("pygame n'est pas installé pour ce Python. Lance « bash setup.sh », puis "
+                    "« source .venv/bin/activate » avant « python tp_hanoi.py ».")
+        return _result(False, f"❌ {last}")
     try:
-        result = json.loads(out[idx + len(_RESULT_MARKER):])
+        return json.loads(out[idx + len(_RESULT_MARKER):])
     except Exception:
-        return False, "❌ Erreur inattendue lors du test."
-    return bool(result.get("ok")), result.get("message", "")
+        return _result(False, "❌ Erreur inattendue lors du test.")
+
+
+def run_test(ex_id, codes_by_id):
+    """Teste l'exercice `ex_id` dans un sous-process et renvoie un rapport détaillé :
+    {ok, message, cases (un par cas testé), warnings, error {ex_id, line, msg}, console}.
+    """
+    ex = next((e for e in EXERCISES if e["id"] == ex_id), None)
+    if not ex:
+        return _result(False, "Exercice introuvable.")
+    if not ex.get("checks"):
+        return _result(True, "Testé au lancement du jeu.")
+    result = _call_runner(_payload(ex, codes_by_id))
+    return _result(bool(result.get("ok")), result.get("message", ""),
+                   **{k: result[k] for k in ("cases", "warnings", "error", "console")
+                      if k in result})
 
 
 # ── Vérification de syntaxe « à la volée » pour l'éditeur ────────────────────
