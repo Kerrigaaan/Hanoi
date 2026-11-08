@@ -1,7 +1,7 @@
 # Logique Python : tests, assemblage du code élève, lancement pygame
 import os, sys, builtins, traceback, tempfile, subprocess, ast, textwrap, json, keyword, difflib
 
-from tp.exercises   import EXERCISES
+from tp.exercises   import EXERCISES, BONUS_BLOQUANTS
 from tp.assets      import _ZERG_B64
 from tp.celebration import _CELEBRATION_CODE
 from tp.feedback    import fr_syntax_cause, is_recursive, is_stub, word_hint, top_level_functions
@@ -26,6 +26,16 @@ def _result(ok, message, **extra):
            "error": None, "console": ""}
     out.update(extra)
     return out
+
+
+def bonus_blocking(ex) -> bool:
+    """Les cas « pour aller plus loin » sont-ils obligatoires pour cet exercice ?
+    Priorité : variable d'environnement HANOI_BONUS_BLOQUANTS (1/0), puis la clé
+    "bonus_bloquants" de l'exercice, puis la constante BONUS_BLOQUANTS (tp/exercises.py)."""
+    env = os.environ.get("HANOI_BONUS_BLOQUANTS", "").strip().lower()
+    if env:
+        return env in ("1", "oui", "true", "yes", "on")
+    return bool(ex.get("bonus_bloquants", BONUS_BLOQUANTS))
 
 
 def _starter_defs(code: str) -> dict:
@@ -106,7 +116,7 @@ def run_test(ex_id, codes_by_id):
         return _result(False, "Exercice introuvable.")
     if not ex.get("checks"):
         return _result(True, "Testé au lancement du jeu.")
-    result = _call_runner(_payload(ex, codes_by_id))
+    result = _call_runner(_payload(ex, codes_by_id, bonus_blocking=bonus_blocking(ex)))
     return _result(bool(result.get("ok")), result.get("message", ""),
                    **{k: result[k] for k in ("cases", "warnings", "error", "console")
                       if k in result})

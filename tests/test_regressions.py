@@ -637,6 +637,21 @@ def test_error_message_never_capitalises_a_function_name():
         assert F.explain_exception(e)["msg"].startswith("is_game_over()")
 
 
+# ── Option : cas bonus bloquants ──────────────────────────────────────────
+def test_bonus_cases_can_be_made_blocking(monkeypatch):
+    hard3 = "def is_game_over(poles):\n    return poles['B'].num_disks == 3 or poles['C'].num_disks == 3\n"
+    assert L.run_test("ex1", {"ex1": hard3})["ok"] is True
+    monkeypatch.setenv("HANOI_BONUS_BLOQUANTS", "1")
+    r = L.run_test("ex1", {"ex1": hard3})
+    assert r["ok"] is False and not any(c["bonus"] for c in r["cases"])
+    monkeypatch.setenv("HANOI_BONUS_BLOQUANTS", "0")
+    ex1 = next(e for e in EXERCISES if e["id"] == "ex1")
+    monkeypatch.setitem(ex1, "bonus_bloquants", True)
+    assert L.run_test("ex1", {"ex1": hard3})["ok"] is True              # la variable d'env. prime
+    monkeypatch.delenv("HANOI_BONUS_BLOQUANTS")
+    assert L.run_test("ex1", {"ex1": hard3})["ok"] is False             # puis la clé de l'exercice
+
+
 # ── Serveur : requêtes abîmées ; le bac à sable a été retiré ──────────────
 def test_server_survives_bad_requests():
     import json, threading, urllib.request, urllib.error

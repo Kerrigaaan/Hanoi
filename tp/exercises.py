@@ -11,8 +11,13 @@
 #                      "sizes": [3] (bloquants), "bonus_sizes": [...] (pour aller plus loin),
 #                      "strict_hint": "... {parity} ..."}
 #   must_recurse  : nom d'une fonction qui doit s'appeler elle-même (ex. 5)
+#   bonus_bloquants : (facultatif) remplace BONUS_BLOQUANTS pour cet exercice
 #   needs         : (historique) exercices dont le code est nécessaire
 
+# Les cas « pour aller plus loin » (2, 4, 5 disques…) doivent-ils être réussis pour
+# valider un exercice ? False = ils sont affichés ⚠ mais ne bloquent pas.
+# Sans modifier ce fichier : HANOI_BONUS_BLOQUANTS=1 python tp_hanoi.py
+BONUS_BLOQUANTS = False
 
 EXERCISES = [
     {

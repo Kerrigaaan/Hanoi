@@ -162,6 +162,10 @@ def run(payload):
     cases = []
     for spec in payload.get("checks", []):
         cases += checks.run_check(spec, ns, stubs, current)
+    if payload.get("bonus_blocking"):
+        # Option enseignant : les cas « pour aller plus loin » deviennent obligatoires.
+        for c in cases:
+            c["bonus"] = False
     return _summary(cases, warnings)
 
 
