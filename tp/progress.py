@@ -8,9 +8,15 @@ import time
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROGRESS_FILE = os.path.join(BASE_DIR, "progress.json")
 
-_DEFAULT = {"ex3_unlocked": False, "ex4_unlocked": False}
+# exN_passed   : le bouton « Tester » a réussi pour l'exercice N
+# exN_unlocked : le jeu lancé depuis l'exercice N a été gagné (débloque le suivant)
+_DEFAULT = {
+    "ex1_passed": False, "ex2_passed": False, "ex3_passed": False,
+    "ex4_passed": False, "ex5_passed": False,
+    "ex3_unlocked": False, "ex4_unlocked": False, "ex5_unlocked": False,
+}
 _lock = threading.Lock()
-_data = None   # { sid: {ex3_unlocked, ex4_unlocked} }
+_data = None   # { sid: {clé: bool, …} }  (clés : voir _DEFAULT)
 
 
 def _load():
@@ -60,7 +66,7 @@ def get_state(sid):
 
 
 def set_unlocked(sid, key):
-    """Marque `key` (ex3_unlocked / ex4_unlocked) à True pour l'élève et sauvegarde."""
+    """Marque `key` (une clé de _DEFAULT) à True pour l'élève et sauvegarde."""
     if key not in _DEFAULT:
         return
     with _lock:

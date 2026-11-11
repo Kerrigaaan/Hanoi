@@ -62,8 +62,8 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if p == "/api/state":
-            st = progress.get_state(self._sid())
-            self._send_json({"ex3_unlocked": st["ex3_unlocked"], "ex4_unlocked": st["ex4_unlocked"]})
+            # Toute la progression : exN_passed (test réussi), exN_unlocked (jeu gagné)
+            self._send_json(progress.get_state(self._sid()))
             return
 
         if p == "/" or p == "":
@@ -121,15 +121,15 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/test":
             ex_id  = data.get("ex_id", "")
             result = run_test(ex_id, data.get("codes", {}))
+            if result["ok"]:
+                # mémorise la réussite (sinon l'exercice suivant se reverrouille au rechargement)
+                progress.set_unlocked(self._sid(), f"{ex_id}_passed")
             self._send_json(result)
         elif path == "/api/launch":
             ok, msg, game_ok = launch_pygame(data.get("codes", {}), ex_id=data.get("ex_id", ""))
             ex_id = data.get("ex_id", "")
             if game_ok:
-                if ex_id == "ex3":
-                    progress.set_unlocked(self._sid(), "ex3_unlocked")
-                elif ex_id == "ex4":
-                    progress.set_unlocked(self._sid(), "ex4_unlocked")
+                progress.set_unlocked(self._sid(), f"{ex_id}_unlocked")
             self._send_json({"ok": ok, "message": msg, "game_success": game_ok})
         else:
             self.send_response(404); self.end_headers()

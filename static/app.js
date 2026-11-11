@@ -35,7 +35,7 @@ document.addEventListener('click', function(e) {
 /* EXS est fourni par le bootstrap inline dans la page */
 
 // ── état global ──────────────────────────────────────────────
-// passed[id]  = true quand le test de cet exo est vert
+// passed[id]  = true quand l'exercice est validé (test vert, ou jeu gagné pour 3-4-5)
 // ex3_run     = true quand le Lancer de ex3 a réussi au moins une fois
 //               → géré côté serveur Python, rechargé au démarrage
 const passed  = {};
@@ -57,6 +57,7 @@ EXS.forEach((ex, idx) => {
   const card = document.createElement('div');
   card.className = 'card' + (ex.unlock_after ? ' locked' : '');
   card.id = 'card-' + ex.id;
+  if (ex.unlock_after) card.inert = true;   // verrouillée : ni clic, ni clavier (touche Tab)
 
   const hasTest   = !!ex.has_test;
   const hasLaunch = ex.has_launch;
@@ -281,19 +282,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Charge l'état depuis le serveur : ex4 déverrouillé seulement si le serveur le dit
+  // Recharge la progression depuis le serveur (survit au rechargement de la page)
   fetch('/api/state')
     .then(r => r.json())
-    .then(state => {
-      if (state.ex3_unlocked) {
-        ex3_run = true;
-        triggerUnlockByKey('ex3_run');
-      }
-      if (state.ex4_unlocked) {
-        ex4_run = true;
-        triggerUnlockByKey('ex4_run');
-      }
-    });
+    .then(restoreProgress);
 });
 
 // Texte collé depuis un document, un PDF ou une messagerie : on remplace ce que Python
@@ -468,15 +460,53 @@ function codes() {
 }
 
 // ── déverrouillage d'un exercice ────────────────────────────
-function unlock(exId) {
+function unlock(exId, quiet) {
   const card = document.getElementById('card-' + exId);
   if (!card) return;
   card.classList.remove('locked');
+  card.inert = false;
   // active aussi le bouton Lancer si présent
   const lb = document.getElementById('lbtn-' + exId);
   if (lb) lb.disabled = false;
-  // scroll doux vers la card débloquée
-  setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+  // scroll doux vers la card débloquée (pas pendant la restauration au chargement)
+  if (!quiet) setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+}
+
+// Marque un exercice comme validé : pastille verte + déblocage du suivant
+function markPassed(id, quiet) {
+  passed[id] = true;
+  const card = document.getElementById('card-' + id);
+  if (card) card.classList.add('passed');
+  const badge = document.getElementById('badge-' + id);
+  if (badge) { badge.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7l3.5 3.5L12 3" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'; badge.style.background = 'var(--green)'; }
+  if (!quiet) {
+    const ex = exById(id), next = EXS.find(e => !passed[e.id]);
+    setStatus('ok', next ? `Exercice ${ex.num} réussi ! Passe à l'exercice ${next.num}.`
+                         : 'Les 5 exercices sont réussis. Bravo !');
+  }
+  triggerUnlock(id, quiet);
+}
+
+// Progression enregistrée côté serveur → état des cartes au chargement
+function restoreProgress(st) {
+  if (!st) return;
+  EXS.forEach(ex => {
+    // Exos sans « Lancer » : validés par le test. Exos avec : validés par le jeu gagné.
+    if (!ex.has_launch && st[ex.id + '_passed']) markPassed(ex.id, true);
+    if (ex.has_launch && st[ex.id + '_unlocked']) {
+      markPassed(ex.id, true);
+      triggerUnlockByKey(ex.id + '_run', true);
+    }
+  });
+  if (st.ex3_unlocked) ex3_run = true;
+  if (st.ex4_unlocked) ex4_run = true;
+  if (st.ex5_unlocked && typeof revealFunTab === 'function') revealFunTab();
+
+  const next = EXS.find(ex => !passed[ex.id]);
+  if (EXS.some(ex => passed[ex.id])) {
+    setStatus('info', next ? `Bon retour ! Reprends à l'exercice ${next.num}.`
+                           : 'Tous les exercices sont réussis, bravo !');
+  }
 }
 
 // ── Rapport de test : un cas par ligne, avec un mini-dessin des poteaux ──
@@ -620,23 +650,13 @@ async function runTestNow(id, r, btn) {
   }
 
   // Exos 1-2 : le test valide l'exercice. Exos 3-5 : c'est le jeu gagné qui valide.
-  if (d.ok && !ex.has_launch && !passed[id]) {
-    passed[id] = true;
-    // marque la carte comme réussie (accent vert + « pop » de la pastille)
-    const card = document.getElementById('card-' + id);
-    if (card) card.classList.add('passed');
-    // marque la badge en vert
-    const badge = document.getElementById('badge-' + id);
-    if (badge) { badge.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7l3.5 3.5L12 3" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'; badge.style.background = 'var(--green)'; }
-    // débloque l'exercice suivant
-    triggerUnlock(id);
-  }
+  if (d.ok && !ex.has_launch && !passed[id]) markPassed(id);
 }
 
 // Détermine quel exo débloquer après un succès
-function triggerUnlock(doneId) {
+function triggerUnlock(doneId, quiet) {
   EXS.forEach(ex => {
-    if (ex.unlock_after === doneId) unlock(ex.id);
+    if (ex.unlock_after === doneId) unlock(ex.id, quiet);
   });
 }
 
@@ -668,6 +688,7 @@ async function launchEx(id) {
     msg.className = 'launch-result ok';
     msg.textContent = '✅ Bravo, le jeu a fonctionné !';
     btn.disabled = false;
+    markPassed(id);
     // Débloque l'exercice suivant selon lequel vient d'être validé
     if (id === 'ex3' && !ex3_run) {
       ex3_run = true;
@@ -699,9 +720,9 @@ async function launchEx(id) {
   }
 }
 
-function triggerUnlockByKey(key) {
+function triggerUnlockByKey(key, quiet) {
   EXS.forEach(ex => {
-    if (ex.unlock_after === key) unlock(ex.id);
+    if (ex.unlock_after === key) unlock(ex.id, quiet);
   });
 }
 

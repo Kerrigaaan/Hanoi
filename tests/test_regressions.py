@@ -525,6 +525,18 @@ def test_check_syntax_accepts_names_provided_by_the_tp():
     assert L.check_syntax(code)["ok"] is True
 
 
+def test_progress_remembers_passed_tests(tmp_path, monkeypatch):
+    import tp.progress as P
+    monkeypatch.setattr(P, "PROGRESS_FILE", str(tmp_path / "p.json"))
+    monkeypatch.setattr(P, "_data", None)
+    P.set_unlocked("eleve1", "ex1_passed")
+    monkeypatch.setattr(P, "_data", None)                       # simule un redémarrage
+    st = P.get_state("eleve1")
+    assert st["ex1_passed"] is True and st["ex2_passed"] is False
+    P.set_unlocked("eleve1", "n_importe_quoi")                  # clé inconnue : ignorée
+    assert "n_importe_quoi" not in P.get_state("eleve1")
+
+
 def test_feedback_messages():
     from tp import feedback as F
     assert "MAJUSCULES" in F._explain_message(KeyError("a"))
@@ -650,6 +662,17 @@ def test_bonus_cases_can_be_made_blocking(monkeypatch):
     assert L.run_test("ex1", {"ex1": hard3})["ok"] is True              # la variable d'env. prime
     monkeypatch.delenv("HANOI_BONUS_BLOQUANTS")
     assert L.run_test("ex1", {"ex1": hard3})["ok"] is False             # puis la clé de l'exercice
+
+
+# ── Progression : fichier abîmé ───────────────────────────────────────────
+def test_corrupted_progress_file_is_kept_aside(tmp_path, monkeypatch):
+    import tp.progress as P
+    f = tmp_path / "p.json"
+    f.write_text("{pas du json", encoding="utf-8")
+    monkeypatch.setattr(P, "PROGRESS_FILE", str(f))
+    monkeypatch.setattr(P, "_data", None)
+    assert P.get_state("eleve")["ex1_passed"] is False
+    assert any(x.name.startswith("p.json.abime-") for x in tmp_path.iterdir())
 
 
 # ── Serveur : requêtes abîmées ; le bac à sable a été retiré ──────────────
