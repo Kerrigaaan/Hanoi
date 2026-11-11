@@ -90,7 +90,7 @@ def test_launch_refuses_empty_exercise():
         "ex1": IS_GAME_OVER_LENIENT, "ex2": IS_MOVE_VALID, "ex3": PLAY,
         "ex4": "def is_game_over(poles):\n    pass\n\ndef play(num_disks, poles):\n    pass\n",
     }
-    ok, msg, game = L.launch_pygame(codes, ex_id="ex4")
+    ok, msg, game, _console = L.launch_pygame(codes, ex_id="ex4")
     assert ok is False and game is False
     assert "is_game_over" in msg and "play" in msg
 
@@ -136,7 +136,7 @@ def test_is_recursive_detection():
 def test_ex5_refuses_iterative_play_rec():
     codes = {"ex1": IS_GAME_OVER_STRICT, "ex2": IS_MOVE_VALID, "ex3": PLAY,
              "ex4": IS_GAME_OVER_STRICT + "\n" + PLAY, "ex5": PLAY_REC_ITERATIVE}
-    ok, msg, game = L.launch_pygame(codes, ex_id="ex5")
+    ok, msg, game, _console = L.launch_pygame(codes, ex_id="ex5")
     assert ok is False and game is False
     assert "récursive" in msg
 
@@ -523,6 +523,29 @@ def test_check_syntax_accepts_names_provided_by_the_tp():
     # La page d'accueil annonce Dict, Iterator, Tuple, Pole, Disk comme disponibles.
     code = "def is_move_valid(poles: Dict[str, Pole], source, destination) -> bool:\n    return True\n"
     assert L.check_syntax(code)["ok"] is True
+
+
+def test_launch_script_provides_pole_and_caps_prints(monkeypatch):
+    codes = {"ex1": IS_GAME_OVER_LENIENT, "ex2": IS_MOVE_VALID, "ex3": PLAY}
+    script = _capture_launch_script(codes, "ex3", monkeypatch)
+    assert "from engine import Pole, Disk" in script
+    assert "sys.stdout = _CappedOut(sys.stdout)" in script
+    compile(script, "<launch>", "exec")
+
+
+def test_launch_returns_student_prints(monkeypatch):
+    class _FakeFile:
+        name = "/tmp/_hanoi_test.py"
+        def write(self, d): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+    monkeypatch.setattr(L.tempfile, "NamedTemporaryFile", lambda *a, **k: _FakeFile())
+    monkeypatch.setattr(L.subprocess, "run",
+                        lambda *a, **k: type("R", (), {"returncode": 0, "stdout": "coucou\n"})())
+    monkeypatch.setattr(L.os, "unlink", lambda p: None)
+    ok, msg, game, console = L.launch_pygame(
+        {"ex1": IS_GAME_OVER_LENIENT, "ex2": IS_MOVE_VALID, "ex3": PLAY}, ex_id="ex3")
+    assert ok and game and console == "coucou\n"
 
 
 def test_progress_remembers_passed_tests(tmp_path, monkeypatch):

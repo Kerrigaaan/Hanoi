@@ -661,12 +661,24 @@ function triggerUnlock(doneId, quiet) {
 }
 
 // ── lancer pygame depuis une card ────────────────────────────
+let _launching = null;   // exercice dont la fenêtre de jeu est ouverte
 async function launchEx(id) {
   const btn = document.getElementById('lbtn-' + id);
   const msg = document.getElementById('lr' + id);
+  if (!btn || btn.disabled || isLocked(id)) return;
+  if (_launching) {
+    msg.className = 'launch-result err';
+    msg.textContent = '⏳ Une fenêtre de jeu est déjà ouverte (exercice ' + exById(_launching).num
+                    + ') : ferme-la d\'abord avec Échap.';
+    return;
+  }
+  _launching = id;
+  try { await launchNow(id, btn, msg); } finally { _launching = null; }
+}
+async function launchNow(id, btn, msg) {
   btn.disabled = true;
   msg.className = 'launch-result';
-  msg.textContent = '⏳ Lancement…';
+  msg.textContent = '⏳ Le jeu est ouvert dans une autre fenêtre : Espace ou clic pour jouer un coup, Entrée pour la lecture automatique, Échap pour quitter.';
 
   let d;
   try {
@@ -682,6 +694,7 @@ async function launchEx(id) {
     btn.disabled = false;
     return;
   }
+  renderConsole(id, d.console, 'pendant la partie');
 
   if (d.ok && d.game_success) {
     // Jeu terminé normalement (exit 0) → valide
@@ -707,9 +720,9 @@ async function launchEx(id) {
       setStatus('ok', '✅ Jeu lancé avec succès !');
     }
   } else if (d.ok && !d.game_success) {
-    // Le serveur a répondu mais le jeu a planté (exit 1)
+    // Le serveur a répondu mais la partie n'a pas été gagnée (exit 1)
     msg.className = 'launch-result err';
-    msg.textContent = '❌ Le jeu a planté — corrige ton code et relance !';
+    msg.textContent = '❌ La partie n\'a pas été gagnée. Astuce : clique sur « ▶ Tester » pour voir coup par coup ce qui se passe.';
     btn.disabled = false;
     setStatus('err', '❌ Corrige ton code puis relance.');
   } else {

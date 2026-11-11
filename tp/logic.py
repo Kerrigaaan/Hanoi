@@ -332,6 +332,17 @@ def _extract_assignments(code: str) -> list:
 
 
 
+def _echo_console(text: str) -> str:
+    """Recopie dans le terminal ce que l'élève a affiché, et le renvoie pour la page."""
+    if text:
+        try:
+            sys.stdout.write(text if text.endswith("\n") else text + "\n")
+            sys.stdout.flush()
+        except Exception:
+            pass
+    return text
+
+
 # ── Image Zerg embarquée en base64 ──────────────────────────────────────────
 # _ZERG_B64 est importé depuis tp.assets (image chargée depuis assets/zerg.png)
 
@@ -342,6 +353,8 @@ def launch_pygame(codes_by_id, ex_id=''):
     - parcourt les exercices dans l'ordre
     - pour chaque fonction trouvée, la version la plus récente NON-STUB gagne
     (ex4 peut écraser ex3 si sa version est réellement implémentée)
+
+    Renvoie (ok, message, game_ok, console) — console = les print() de l'élève.
     """
     # Les fonctions propres à l'exercice lancé (celles de son starter) doivent être
     # réellement écrites par l'élève. Sinon, le jeu retomberait en silence sur les
@@ -359,7 +372,7 @@ def launch_pygame(codes_by_id, ex_id=''):
             return (False,
                     f"Tu n'as pas encore écrit {noms} dans l'exercice {current['num']}. "
                     f"Complète ton code avant de lancer le jeu.",
-                    False)
+                    False, "")
 
     # L'exercice 5 doit être résolu de façon RÉCURSIVE : play_rec() doit s'appeler
     # elle-même. Une solution qui se contente d'enchaîner des yield (itérative, ou
@@ -370,7 +383,7 @@ def launch_pygame(codes_by_id, ex_id=''):
                 "play_rec() doit s'appeler elle-même avec « yield from play_rec(...) ». "
                 "Une solution itérative (enchaîner des yield à la main) n'est pas "
                 "acceptée pour cet exercice.",
-                False)
+                False, "")
 
     all_ids = [ex["id"] for ex in EXERCISES]
     # On ne fusionne que les exercices JUSQU'À celui qu'on lance (inclus).
@@ -407,7 +420,28 @@ import pygame
 # Image Zerg embarquée
 _ZERG_B64 = "{_ZERG_B64}"
 
+
+# Laisse passer les print() de l'élève, mais pas plus de 20 000 caractères
+# (un print dans une boucle infinie ne doit pas tout saturer).
+class _CappedOut:
+    def __init__(self, raw, limit=20000):
+        self.raw, self.limit, self.n, self.cut = raw, limit, 0, False
+    def write(self, s):
+        if self.n < self.limit:
+            part = s[:self.limit - self.n]
+            self.raw.write(part)
+            self.n += len(part)
+        if self.n >= self.limit and not self.cut and s:
+            self.cut = True
+            self.raw.write("\\n… (affichage coupé : trop de lignes)\\n")
+        return len(s)
+    def flush(self):
+        self.raw.flush()
+
+sys.stdout = _CappedOut(sys.stdout)
+
 from engine.scene import HanoiScene
+from engine import Pole, Disk
 from typing import Dict, Iterator, Tuple
 
 # ── code de l'élève ──────────────────────────
@@ -473,20 +507,27 @@ except Exception as e:
         with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False, encoding="utf-8") as f:
             f.write(script)
             tmp = f.name
-        result = subprocess.run([sys.executable, tmp], timeout=LAUNCH_TIMEOUT)
+        # stdout capturé : les print() de l'élève s'affichent aussi dans la page,
+        # sous son code (et restent recopiés dans le terminal du serveur).
+        result = subprocess.run([sys.executable, tmp], timeout=LAUNCH_TIMEOUT,
+                                stdout=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                                text=True, encoding="utf-8", errors="replace",
+                                env=_CHILD_ENV)
+        console = _echo_console(getattr(result, "stdout", "") or "")
         game_ok = (result.returncode == 0)
-        return True, "OK", game_ok
-    except subprocess.TimeoutExpired:
+        return True, "OK", game_ok, console
+    except subprocess.TimeoutExpired as e:
         # Dépassement : souvent un play() sans yield qui boucle (ex. « while True »),
         # ce qui empêche même la fenêtre de s'ouvrir.
+        partial = e.stdout.decode("utf-8", "replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
         return (False,
                 "⏱ Le jeu a été interrompu (plus de 5 min). Vérifie que ta fonction "
                 "utilise bien « yield » et qu'elle finit par s'arrêter.",
-                False)
+                False, _echo_console(partial))
     except Exception:
         lines = traceback.format_exc().strip().splitlines()
         last  = next((l for l in reversed(lines) if l.strip()), "Erreur inconnue")
-        return False, last, False
+        return False, last, False, ""
     finally:
         if tmp:
             try: os.unlink(tmp)
