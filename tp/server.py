@@ -84,8 +84,10 @@ class Handler(BaseHTTPRequestHandler):
             ex_json = json.dumps(
                 [dict({k: ex[k] for k in
                        ("id","num","title","instructions","starter","unlock_after","has_launch","code_label")},
-                      has_test=bool(ex.get("checks")))
+                      has_test=bool(ex.get("checks")), hints=ex.get("hints", []))
                  for ex in EXERCISES], ensure_ascii=False)
+            # « </script> » dans un indice ou un énoncé fermerait la balise <script> de la page
+            ex_json = ex_json.replace("</", "<\\/")
             page = HTML.replace("%EXERCISES_JSON%", ex_json).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")

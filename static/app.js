@@ -60,6 +60,7 @@ EXS.forEach((ex, idx) => {
 
   const hasTest   = !!ex.has_test;
   const hasLaunch = ex.has_launch;
+  const hasHints  = ex.hints && ex.hints.length > 0;
 
   card.innerHTML = `
     <div class="card-head">
@@ -70,7 +71,18 @@ EXS.forEach((ex, idx) => {
     <div class="instr">
       ${ex.instructions.map(l => l==='' ? '<br>' : '<div>'+l+'</div>').join('')}
     </div>
-    <div class="code-lbl">${ex.code_label || 'Ton code Python'}</div>
+    <div class="code-lbl-row">
+      <div class="code-lbl">${ex.code_label || 'Ton code Python'}</div>
+      <div class="ed-tools">
+        ${hasHints
+          ? `<button type="button" class="tool-btn hint-btn" id="hbtn-${ex.id}"
+                 onclick="showHint('${ex.id}')">💡 Indice</button>`
+          : ''}
+        <button type="button" class="tool-btn" onclick="resetCode('${ex.id}')"
+                title="Remettre le code de départ (Ctrl+Z dans l'éditeur pour annuler)">↺ Code de départ</button>
+      </div>
+    </div>
+    <div class="hints hidden" id="hints-${ex.id}"></div>
     <div class="saved-tip hidden" id="saved-${ex.id}">✔ Pas besoin d'enregistrer : ton code est sauvegardé tout seul à chaque touche.</div>
     <div class="code-wrap">
       <pre class="hl" id="hl${ex.id}" aria-hidden="true"><code></code></pre>
@@ -255,6 +267,7 @@ document.addEventListener('DOMContentLoaded', () => {
     checkSyntax(exId);                     // vérifie la syntaxe du contenu initial
     ['input', 'keyup', 'click', 'focus'].forEach(t => ta.addEventListener(t, () => markCurLine(exId, true)));
     ta.addEventListener('blur', () => markCurLine(exId, false));
+    renderHints(exId);                     // ré-affiche les indices déjà dévoilés
     ta.addEventListener('paste', e => {
       const raw = (e.clipboardData || window.clipboardData).getData('text');
       const clean = cleanPasted(raw);
@@ -405,6 +418,46 @@ function editorKeydown(e) {
       if (!ok) edInsert(ta, '');
     }
   }
+}
+
+// ── Indices progressifs ─────────────────────────────────────
+function hintCount(exId) {
+  try { return parseInt(localStorage.getItem('hanoi_hints_' + exId), 10) || 0; }
+  catch (e) { return 0; }
+}
+function renderHints(exId) {
+  const ex = exById(exId);
+  const box = document.getElementById('hints-' + exId);
+  const btn = document.getElementById('hbtn-' + exId);
+  if (!ex || !box || !ex.hints || !ex.hints.length) return;
+  const total = ex.hints.length;
+  const n = Math.min(hintCount(exId), total);
+  box.classList.toggle('hidden', n === 0);
+  box.innerHTML = ex.hints.slice(0, n).map((h, i) =>
+    `<div class="hint"><span class="hint-n">Indice ${i + 1}/${total}</span><div>${h}</div></div>`
+  ).join('');
+  if (btn) {
+    btn.disabled = n >= total;
+    btn.textContent = n === 0 ? `💡 Un indice ? (${total})`
+                    : n >= total ? '💡 Plus d\'indice'
+                    : `💡 Indice suivant (${n + 1}/${total})`;
+  }
+}
+function showHint(exId) {
+  try { localStorage.setItem('hanoi_hints_' + exId, hintCount(exId) + 1); } catch (e) {}
+  renderHints(exId);
+}
+
+// ── Remettre le code de départ ──────────────────────────────
+function resetCode(exId) {
+  const ex = exById(exId), ta = document.getElementById('c' + exId);
+  if (!ex || !ta || ta.value === ex.starter) return;
+  if (!confirm('Remettre le code de départ ?\n\nTon code actuel sera remplacé. '
+             + '(Tu pourras revenir en arrière avec Ctrl+Z dans l\'éditeur.)')) return;
+  ta.focus();
+  ta.select();
+  edInsert(ta, ex.starter);          // passe par l'historique : Ctrl+Z possible
+  ta.setSelectionRange(0, 0);
 }
 
 // ── collecte le code de tous les exos ───────────────────────

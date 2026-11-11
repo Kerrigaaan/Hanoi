@@ -11,6 +11,7 @@
 #                      "sizes": [3] (bloquants), "bonus_sizes": [...] (pour aller plus loin),
 #                      "strict_hint": "... {parity} ..."}
 #   must_recurse  : nom d'une fonction qui doit s'appeler elle-même (ex. 5)
+#   hints         : indices progressifs (HTML), dévoilés un par un par le bouton 💡
 #   bonus_bloquants : (facultatif) remplace BONUS_BLOQUANTS pour cet exercice
 #   needs         : (historique) exercices dont le code est nécessaire
 
@@ -46,6 +47,11 @@ EXERCISES = [
         "starter": "def is_game_over(poles):\n    # Écrire votre code en dessous de ce commentaire.\n    pass\n",
         "checks": [{"kind": "is_game_over", "strict": False}],
         "needs": [],
+        "hints": [
+            "Commence par calculer le <b>nombre total</b> de disques : additionne les <code>num_disks</code> des trois poteaux.",
+            "La partie est finie si <b>tous</b> les disques sont sur B, <b>ou</b> si tous sont sur C. Compare <code>poles['B'].num_disks</code> avec ton total.",
+            "Squelette à compléter :<br><code>total = ... + ... + ...</code><br><code>return ... == total or ... == total</code>",
+        ],
     },
     {
         "id": "ex2", "code_label": "Ta fonction is_move_valid()", "num": "2",
@@ -73,6 +79,11 @@ EXERCISES = [
         "starter": "def is_move_valid(poles, source, destination):\n    # Écrire votre code en dessous de ce commentaire.\n    pass\n",
         "checks": [{"kind": "is_move_valid"}],
         "needs": [],
+        "hints": [
+            "Traite d'abord le cas impossible : si le poteau <code>source</code> est vide, <code>return False</code>.",
+            "Ensuite, si le poteau <code>destination</code> est vide, n'importe quel disque peut y aller : <code>return True</code>.",
+            "Sinon, compare les largeurs : <code>poles[destination].upper_disk.width</code> doit être <b>plus grand</b> que <code>poles[source].upper_disk.width</code>.<br>⚠ L'ordre des tests compte : on ne lit jamais <code>upper_disk.width</code> sur un poteau vide.",
+        ],
     },
     {
         "id": "ex3", "code_label": "Ta fonction play()", "num": "3",
@@ -104,6 +115,12 @@ EXERCISES = [
         "checks": [{"kind": "play", "func": "play", "strict": False,
                     "sizes": [3], "bonus_sizes": [1, 2, 4, 5]}],
         "needs": ["ex2"],
+        "hints": [
+            "Ta fonction ne doit jamais s'arrêter d'elle-même : enveloppe tout dans une boucle <code>while True:</code>. Le jeu arrête la partie à ta place.",
+            "Dans la boucle, traite les 3 paires l'une après l'autre : <code>('A', 'B')</code>, puis <code>('A', 'C')</code>, puis <code>('B', 'C')</code>.",
+            "Pour une paire <code>(x, y)</code> :<br><code>if is_move_valid(poles, x, y):</code> → <code>yield (x, y)</code><br><code>else:</code> → <code>yield (y, x)</code>",
+            "Astuce : range les paires dans une liste et parcours-la avec une boucle <code>for</code>, à l'intérieur du <code>while True:</code>.",
+        ],
     },
     {
         "id": "ex4", "code_label": "Tes fonctions is_game_over() et play() — version stricte", "num": "4",
@@ -133,6 +150,12 @@ EXERCISES = [
              "strict_hint": "Avec un {parity} de disques, ta tour n'arrive pas sur C : l'ordre des paires doit dépendre de la parité (num_disks % 2)."},
         ],
         "needs": ["ex2"],
+        "hints": [
+            "Pour <code>is_game_over()</code> : reprends ta fonction de l'exercice 1, mais ne garde que le poteau <b>C</b>.",
+            "Clique sur <b>Tester</b> avec ton <code>play()</code> de l'exercice 3 recopié tel quel : le rapport montre sur quel poteau finit la tour avec 3 disques (impair) et avec 4 disques (pair).",
+            "Avec un nombre <b>impair</b> de disques, la tour arrive sur B. Il suffit d'<b>échanger le rôle de B et C</b> dans tes paires quand <code>num_disks</code> est impair.",
+            "Choisis ta liste de paires avec <code>if num_disks % 2 == 0:</code> … <code>else:</code> …, puis réutilise exactement ta boucle de l'exercice 3.",
+        ],
     },
     {
         "id": "ex5", "code_label": "Ta fonction play_rec() — version récursive", "num": "5",
@@ -169,5 +192,10 @@ EXERCISES = [
                     "strict_hint": "Vérifie l'ordre de start, middle et end dans tes deux appels « yield from »."}],
         "must_recurse": "play_rec",
         "needs": ["ex2"],
+        "hints": [
+            "Commence par le cas de base : <code>if num_disks == 0:</code> puis <code>return</code> (une fonction avec <code>yield</code> peut faire <code>return</code> pour s'arrêter).",
+            "Ensuite, écris les 3 étapes de l'énoncé, dans l'ordre, une ligne chacune.",
+            "Étapes 1 et 3 : <code>yield from play_rec(num_disks - 1, poles, ..., ..., ...)</code> — seul l'ordre de <code>start</code>, <code>middle</code>, <code>end</code> change. Étape 2 : <code>yield (start, end)</code>.",
+        ],
     },
 ]
