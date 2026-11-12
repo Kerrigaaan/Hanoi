@@ -687,6 +687,23 @@ def test_bonus_cases_can_be_made_blocking(monkeypatch):
     assert L.run_test("ex1", {"ex1": hard3})["ok"] is False             # puis la clé de l'exercice
 
 
+# ── Lancement du jeu ──────────────────────────────────────────────────────
+def test_launch_refuses_broken_or_missing_exercises():
+    ok, msg, game, _ = L.launch_pygame({"ex1": IS_GAME_OVER_LENIENT, "ex2": "def f(\n", "ex3": PLAY}, ex_id="ex3")
+    assert ok is False and "exercice 2" in msg
+    ex1 = next(e for e in EXERCISES if e["id"] == "ex1")
+    ok, msg, game, _ = L.launch_pygame({"ex1": ex1["starter"], "ex2": IS_MOVE_VALID, "ex3": PLAY}, ex_id="ex3")
+    assert ok is False and "is_game_over()" in msg
+
+
+def test_launch_script_has_a_watchdog_and_french_errors(monkeypatch):
+    script = _capture_launch_script({"ex1": IS_GAME_OVER_LENIENT, "ex2": IS_MOVE_VALID, "ex3": PLAY},
+                                    "ex3", monkeypatch)
+    assert "move_generator=_limite_gen(_generator)" in script
+    assert "HanoiScene._set_error = _set_error_fr" in script
+    compile(script, "<launch>", "exec")
+
+
 # ── Progression : fichier abîmé ───────────────────────────────────────────
 def test_corrupted_progress_file_is_kept_aside(tmp_path, monkeypatch):
     import tp.progress as P

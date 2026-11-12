@@ -385,6 +385,22 @@ def launch_pygame(codes_by_id, ex_id=''):
                 "acceptée pour cet exercice.",
                 False, "")
 
+    # Une erreur d'écriture dans un exercice nécessaire : on le dit ici, dans la page,
+    # plutôt que d'ouvrir une fenêtre plein écran qui affiche une erreur en anglais.
+    ids_needed = [ex["id"] for ex in EXERCISES]
+    if ex_id in ids_needed:
+        ids_needed = ids_needed[:ids_needed.index(ex_id) + 1]
+    for eid in ids_needed:
+        code = codes_by_id.get(eid) or ""
+        try:
+            ast.parse(code)
+        except SyntaxError as e:
+            num = next((x["num"] for x in EXERCISES if x["id"] == eid), eid)
+            return (False,
+                    f"L'exercice {num} contient une erreur d'écriture (ligne {e.lineno}) : "
+                    f"corrige-la avant de lancer le jeu. Astuce : clique sur « ▶ Tester ».",
+                    False, "")
+
     all_ids = [ex["id"] for ex in EXERCISES]
     # On ne fusionne que les exercices JUSQU'À celui qu'on lance (inclus).
     # Sinon, lancer l'exo 3 utiliserait le is_game_over strict de l'exo 4, qui ne
@@ -407,6 +423,18 @@ def launch_pygame(codes_by_id, ex_id=''):
                 assigns.append(asg)
         for fname, fsrc in _extract_functions(code).items():
             merged[fname] = fsrc   # écrase seulement si non-stub
+
+    # Les fonctions dont le jeu a besoin existent-elles (et ne sont pas laissées vides) ?
+    gen_name = "play_rec" if ex_id == "ex5" else "play"
+    where_written = {"is_game_over": "1 ou 4", "is_move_valid": "2", "play": "3 ou 4",
+                     "play_rec": "5"}
+    missing = [n for n in ("is_move_valid", "is_game_over", gen_name) if n not in merged]
+    if missing:
+        n = missing[0]
+        return (False,
+                f"Le jeu a besoin de {n}(), qui n'est pas encore écrite (exercice "
+                f"{where_written[n]}). Complète-la avant de lancer le jeu.",
+                False, "")
 
     stu_code = "\n\n".join(imports + assigns + list(merged.values()))
 
@@ -474,15 +502,72 @@ def _show_error(title, lines):
 
 EX_ID = "{ex_id}"
 
+# ── Erreurs affichées dans la fenêtre : en français clair, comme le bouton « Tester »
+try:
+    from tp.feedback import _explain_message as _fr_message
+    _set_error_origine = HanoiScene._set_error
+    def _set_error_fr(self, game, func_name, exc):
+        _set_error_origine(self, game, func_name, exc)
+        if type(exc).__name__ == "BoucleInfinie":
+            game['error_msg'] = f"Ta fonction {{func_name}} : {{exc}}."
+        else:
+            game['error_msg'] = f"Ta fonction {{func_name}} a provoqué une erreur : {{_fr_message(exc)}}"
+    HanoiScene._set_error = _set_error_fr
+except Exception:
+    pass
+
+# ── Chien de garde : une fonction de l'élève qui tourne en boucle (sans yield) gèlerait
+# la fenêtre plein écran, sans même pouvoir quitter avec Échap. On l'interrompt au bout
+# de 2 s : le jeu affiche alors un message clair. (Linux / macOS uniquement.)
+import signal as _signal
+class BoucleInfinie(Exception):
+    pass
+def _stop_boucle(signum, frame):
+    raise BoucleInfinie("ta fonction tourne en boucle sans s'arrêter "
+                        "(ou sans jamais faire de yield) : vérifie ta boucle while")
+def _limite(fn):
+    if not hasattr(_signal, "setitimer"):
+        return fn
+    def appel(*a, **k):
+        old = _signal.signal(_signal.SIGALRM, _stop_boucle)
+        _signal.setitimer(_signal.ITIMER_REAL, 2.0)
+        try:
+            return fn(*a, **k)
+        finally:
+            _signal.setitimer(_signal.ITIMER_REAL, 0)
+            _signal.signal(_signal.SIGALRM, old)
+    return appel
+def _limite_gen(gen_fn):
+    if not hasattr(_signal, "setitimer"):
+        return gen_fn
+    def lancer(*a, **k):
+        raw = _limite(gen_fn)(*a, **k)
+        if raw is None:
+            return None
+        try:
+            it = iter(raw)
+        except TypeError:
+            return raw
+        def coups():
+            suivant = _limite(lambda: next(it))
+            while True:
+                try:
+                    coup = suivant()
+                except StopIteration:
+                    return
+                yield coup
+        return coups()
+    return lancer
+
 try:
     # L'exo 5 demande la fonction récursive play_rec() ; les autres utilisent play().
     # Si play_rec n'est pas encore écrite, la référence lève NameError ci-dessous
     # → écran "Fonction manquante" (au lieu de gagner en silence avec l'ancien play).
     _generator = play_rec if EX_ID == 'ex5' else play
     scene = HanoiScene(
-        is_move_valid=is_move_valid,
-        is_game_over=is_game_over,
-        move_generator=_generator,
+        is_move_valid=_limite(is_move_valid),
+        is_game_over=_limite(is_game_over),
+        move_generator=_limite_gen(_generator),
         num_disks={NUM_DISKS},
         win_pole=('C' if EX_ID in ('ex4', 'ex5') else None),
     )
