@@ -738,3 +738,25 @@ def test_server_survives_bad_requests():
         assert '"sandbox"' not in page and "sb-board" not in page
     finally:
         srv.shutdown()
+
+
+# ── Thème : polices embarquées servies en local (le TP marche sans Internet) ──
+def test_server_serves_embedded_fonts_safely():
+    import threading, urllib.request, urllib.error
+    from tp.server import ThreadingHTTPServer, Handler
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{srv.server_port}"
+        with urllib.request.urlopen(url + "/static/fonts/fraunces.woff2", timeout=10) as r:
+            assert r.headers["Content-Type"] == "font/woff2" and len(r.read()) > 10000
+        with urllib.request.urlopen(url + "/static/style-theme.css", timeout=10) as r:
+            assert b"@font-face" in r.read()
+        for bad in ("/static/fonts/../../tp/server.py", "/static/../tp/server.py", "/static/autre/x.css"):
+            try:
+                urllib.request.urlopen(url + bad, timeout=10)
+                assert False, bad
+            except urllib.error.HTTPError as e:
+                assert e.code == 404
+    finally:
+        srv.shutdown()

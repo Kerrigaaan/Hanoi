@@ -14,7 +14,9 @@ from tp           import progress
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
 _CTYPES = {".css": "text/css; charset=utf-8", ".js": "application/javascript; charset=utf-8",
-           ".png": "image/png", ".svg": "image/svg+xml"}
+           ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2"}
+# Sous-dossiers de static/ autorisés (les polices embarquées vivent dans static/fonts/).
+_STATIC_SUBDIRS = {"fonts"}
 
 class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
     daemon_threads = True
@@ -41,8 +43,14 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _serve_static(self, p):
-        name = os.path.basename(p)                       # pas de remontée de dossier
-        path = os.path.join(STATIC_DIR, name)
+        # /static/x.css ou /static/fonts/x.woff2 — jamais de remontée de dossier (« .. »)
+        parts = [x for x in p[len("/static/"):].split("/") if x]
+        if len(parts) == 2 and parts[0] in _STATIC_SUBDIRS:
+            sub, name = parts
+        else:
+            sub, name = "", os.path.basename(p)
+        name = os.path.basename(name)
+        path = os.path.join(STATIC_DIR, sub, name)
         if not os.path.isfile(path):
             self.send_response(404); self.end_headers(); return
         with open(path, "rb") as f:
@@ -51,6 +59,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", len(body))
+        if sub == "fonts":
+            self.send_header("Cache-Control", "max-age=86400")   # les polices ne changent pas
         self.end_headers()
         self.wfile.write(body)
 
