@@ -1,0 +1,127 @@
+/* ════════════════════════════════════════════════════════════════
+   Motion design — un seul langage : le trajet d'un disque de Hanoï
+   (il monte, glisse, redescend). Les mouvements eux-mêmes sont dans
+   static/motion.js ; ici, la tour de progression et les états animés.
+   ════════════════════════════════════════════════════════════════ */
+:root {
+  --ease-move: cubic-bezier(.45,.05,.3,1);   /* comme les disques du jeu */
+  --ease-land: cubic-bezier(.34,1.56,.64,1); /* atterrissage avec un petit rebond */
+}
+
+/* ── Tour de progression : un disque par exercice réussi ── */
+.ptower {
+  --slot-h: 6px; --gap: 2px; --rod-w: 4px; --base-h: 4px;
+  position: relative; width: 66px; height: calc(5 * (var(--slot-h) + var(--gap)) + var(--base-h) + 8px);
+  display: flex; flex-direction: column-reverse; align-items: center; gap: var(--gap);
+  flex-shrink: 0;
+}
+.ptower .pt-rod {
+  position: absolute; left: 50%; bottom: 0; width: var(--rod-w); height: 100%;
+  transform: translateX(-50%); transform-origin: bottom;
+  background: linear-gradient(90deg, #2a3340, #56657a, #2a3340); border-radius: 3px 3px 0 0;
+}
+.ptower .pt-base {
+  position: relative; z-index: 1; flex-shrink: 0;
+  width: 100%; height: var(--base-h); border-radius: 3px; background: #56657a;
+}
+.ptower .pt-slot {
+  position: relative; z-index: 1; flex-shrink: 0;
+  width: var(--w); height: var(--slot-h); border-radius: calc(var(--slot-h) / 2);
+  border: 1px dashed rgba(255,255,255,.17);
+  transition: border-color .2s;
+}
+.ptower .pt-slot.on, .pt-fly {
+  border: 0;
+  background-color: var(--c);
+  background-image: linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,0) 48%, rgba(0,0,0,.28));
+  box-shadow: inset 0 -1px 0 rgba(0,0,0,.25), 0 1px 3px rgba(0,0,0,.45);
+}
+.pt-fly {
+  position: fixed; z-index: 4000; pointer-events: none;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.85), 0 10px 26px rgba(0,0,0,.5);
+  will-change: transform;
+}
+/* Atterrissage : une onde part de la tour */
+.ptower.pt-land::after {
+  content: ''; position: absolute; left: 50%; bottom: 0; width: 120%; height: 120%;
+  transform: translateX(-50%); border-radius: 50%; pointer-events: none;
+  animation: ptRing .7s ease-out both;
+}
+@keyframes ptRing {
+  from { box-shadow: 0 0 0 0 rgba(255,255,255,.45); }
+  to   { box-shadow: 0 0 0 16px rgba(255,255,255,0); }
+}
+/* Tour complète : un éclat remonte de la base au sommet */
+.ptower.pt-shine .pt-slot.on { animation: ptShine 1.2s ease both; animation-delay: calc(var(--i) * 110ms); }
+@keyframes ptShine {
+  0%, 100% { filter: none; }
+  35% { filter: brightness(1.8) saturate(1.2); box-shadow: 0 0 14px var(--c); }
+}
+
+/* Version en-tête : la tour + le compteur */
+.pt-head { display: flex; align-items: flex-end; gap: 8px; }
+.pt-count { font-size: 13px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Version accueil : grande tour */
+.ptower.ptower-big { --slot-h: 15px; --gap: 4px; --rod-w: 8px; --base-h: 9px; width: 168px; margin: 0 auto; }
+.pt-caption { margin-top: 12px; font-size: 14px; color: var(--muted); }
+
+/* ── Rapport de test : les résultats arrivent un par un ── */
+.rep-case.rep-in { animation: repIn .3s var(--ease-move) both; }
+.rep-case.rep-in .rep-ic { display: inline-block; animation: repTick .38s var(--ease-land) both; animation-delay: inherit; }
+@keyframes repIn   { from { opacity: 0; } to { opacity: 1; } }
+@keyframes repTick { from { transform: scale(.2) rotate(-25deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.rep-case.rep-shake { animation: repShake .45s ease both; }
+@keyframes repShake {
+  0%, 100% { transform: none; }
+  20% { transform: translateX(-6px); } 40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); } 80% { transform: translateX(2px); }
+}
+.rep-count { font-variant-numeric: tabular-nums; }
+
+/* ── « Revoir la partie » ── */
+.replay-btn {
+  margin-top: 4px; background: transparent; color: var(--blue);
+  border: 1px solid var(--blue2); border-radius: 7px; padding: 5px 12px;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.replay-btn:hover { background: rgba(31,111,235,.18); }
+.replay-btn.on { background: var(--blue2); color: #fff; }
+.mv { transition: background .15s, color .15s; }
+.mv.now { background: var(--blue2); color: #fff; }
+.mv.bad.now { background: #da3633; color: #fff; }
+.mb-disk { will-change: transform; }
+.mb-disk.mb-bad { outline: 2px solid #ff7b72; outline-offset: 1px; }
+.mini-board.mb-win { animation: mbWin .9s ease both; }
+@keyframes mbWin {
+  0%, 100% { box-shadow: none; }
+  40% { box-shadow: 0 0 0 2px rgba(63,185,80,.8), 0 0 24px rgba(63,185,80,.35); }
+}
+
+/* ── Déblocage : un balayage de lumière traverse la carte ── */
+.card.unlocking::before {
+  content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(105deg, transparent 42%, rgba(158,207,255,.30) 50%, transparent 58%);
+  background-size: 300% 100%;            /* le reflet traverse toute la carte, de gauche à droite */
+  animation: unlockSweep 1.1s var(--ease-move) both;
+}
+@keyframes unlockSweep { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+.card.unlocking .badge { animation: badgePop .5s var(--ease-land) .3s both; }
+
+/* ── Moins d'animations demandées : tout reste visible, rien ne bouge ── */
+@media (prefers-reduced-motion: reduce) {
+  .ptower.pt-land::after, .card.unlocking::before { display: none; }
+  .rep-case.rep-in, .rep-case.rep-in .rep-ic, .rep-case.rep-shake,
+  .ptower.pt-shine .pt-slot.on, .mini-board.mb-win { animation: none !important; }
+}
+
+/* Emplacement de la grande tour sur l'accueil (remplace l'ancienne icône) */
+.hero-tower { margin-bottom: 22px; }
+.hero .hero-tower .pt-caption { font-size: 14px; line-height: 1.5; color: var(--muted); }
+
+/* Fenêtre étroite : la tour garde sa place dans l'en-tête, la phrase d'aide s'efface
+   (elle est aussi sur la page d'accueil). */
+@media (max-width: 1100px) {
+  .hdr-left p { display: none; }
+}

@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/static/style-docs.css">
 <link rel="stylesheet" href="/static/style-fun.css">
 <link rel="stylesheet" href="/static/style-polish.css">
+<link rel="stylesheet" href="/static/style-motion.css">
 <link rel="stylesheet" href="/static/style-theme.css">
 </head>
 <body>
@@ -22,6 +23,10 @@
   </div>
   <div class="hdr-right">
     <span id="statusMsg" class="info">Commence par l'exercice 1 !</span>
+    <div class="pt-head">
+      <div class="ptower" id="ptower" role="img" aria-label="Ta tour de progression"></div>
+      <span class="pt-count" id="ptCount" aria-hidden="true">0/5</span>
+    </div>
   </div>
 </header>
 
@@ -35,131 +40,83 @@
 </div>
 
 <!-- panneau accueil -->
-<div id="panel-accueil" class="tab-panel active" style="overflow-y:auto;max-height:calc(100vh - 120px)">
-  <div style="max-width:860px;margin:0 auto;padding:0 40px 60px">
-<div class="hero">
-  <div class="hero-icon"><svg width="80" height="80" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect x="12" y="2" width="4" height="22" rx="2" fill="#58a6ff"/>
-  <rect x="4" y="20" width="20" height="4" rx="2" fill="#58a6ff"/>
-  <rect x="6" y="14" width="16" height="4" rx="1.5" fill="#7dbfff"/>
-  <rect x="9" y="9" width="10" height="4" rx="1.5" fill="#9ecfff"/>
-</svg></div>
-  <h2>Bienvenue dans ce TP !</h2>
-  <p>Tu vas coder pas à pas un mini jeu-vidéo des <b>Tours de Hanoï</b> en Python,
-     et à la fin ton programme jouera <b>tout seul</b> à ta place !</p>
-</div>
+<div id="panel-accueil" class="tab-panel active">
+<div class="home">
 
-<div class="content">
-
-  <!-- C'est quoi ? -->
-  <div class="section">
-    <div class="section-head">
-      
-      <h3>C'est quoi les Tours de Hanoï ?</h3>
+  <!-- La scène : le temple de la légende, où les disques se déplacent tout seuls -->
+  <section class="hero2" id="heroStage">
+    <div class="stage-stars"></div>
+    <h2 class="hero2-title"><span>Les Tours</span><span>de Hanoï</span></h2>
+    <!-- le plateau de pierre et ses trois tiges d'or : les disques sont posés par motion.js -->
+    <div class="stage-board" id="stageBoard" aria-hidden="true">
+      <div class="stage-peg" data-peg="0"></div>
+      <div class="stage-peg" data-peg="1"></div>
+      <div class="stage-peg" data-peg="2"></div>
     </div>
-    <div class="section-body">
-      <p>D'après <b>Wikipedia</b> :</p>
-      <br>
-      <p>Les tours de Hanoï sont un jeu de réflexion imaginé par le mathématicien
-         français <b>Édouard Lucas</b> en 1883. Le but est de déplacer une pile de
-         disques de diamètres différents d'une tour de <b>départ</b> vers une tour
-         d'<b>arrivée</b>, en passant par une tour <b>intermédiaire</b>, en un minimum
-         de coups.</p>
+  </section>
+
+  <div class="hero2-text">
+    <p class="hero2-legend">Dans un temple, des moines déplacent 64 disques d'or d'une tige
+      à l'autre : un seul à la fois, et jamais un grand disque sur un plus petit.</p>
+    <p class="hero2-mission">Toi, tu vas apprendre à un ordinateur à jouer à ce jeu, en Python.
+      À la fin, ton programme jouera <b>tout seul</b>.</p>
+    <div class="hero2-actions">
+      <button type="button" class="cta2" onclick="switchTab('exercises')">Commencer le TP</button>
+      <span class="hero2-progress" id="ptCaption">Chaque exercice réussi ajoute un disque à ta tour.</span>
     </div>
   </div>
 
-  <!-- Règles -->
-  <div class="section">
-    <div class="section-head">
-      
-      <h3>Les règles du jeu</h3>
-    </div>
-    <div class="section-body">
-      <div class="rules">
-        <div class="rule">
-          <div class="rule-num">1</div>
-          <div class="rule-text">On ne peut déplacer
-            <b>qu'un seul disque</b> à la fois.</div>
-        </div>
-        <div class="rule">
-          <div class="rule-num">2</div>
-          <div class="rule-text">On ne peut poser un disque que sur un
-            <b>disque plus grand</b> que lui, ou sur un
-            <b>emplacement vide</b>.</div>
-        </div>
+  <!-- Les deux règles, illustrées -->
+  <section class="home-block">
+    <h3 class="home-h">Les deux règles du jeu</h3>
+    <div class="rules2">
+      <div class="rule2">
+        <svg class="rule2-pic" viewBox="0 0 120 70" aria-hidden="true">
+          <rect x="8" y="60" width="104" height="5" rx="2.5" fill="#3a3378"/>
+          <rect x="28" y="22" width="4" height="40" rx="2" fill="#c9902a"/><rect x="88" y="22" width="4" height="40" rx="2" fill="#c9902a"/>
+          <rect x="14" y="50" width="32" height="9" rx="4.5" fill="#dc4646"/>
+          <rect x="76" y="50" width="28" height="9" rx="4.5" fill="#e68c32"/>
+          <path d="M40 30 Q60 6 80 30" fill="none" stroke="#f5c15a" stroke-width="2" stroke-dasharray="4 4"/>
+          <rect x="70" y="14" width="20" height="9" rx="4.5" fill="#d2c332"/>
+        </svg>
+        <p><b>Un seul disque</b> à la fois : on prend celui du dessus et on le pose ailleurs.</p>
+      </div>
+      <div class="rule2">
+        <svg class="rule2-pic" viewBox="0 0 120 70" aria-hidden="true">
+          <rect x="8" y="60" width="104" height="5" rx="2.5" fill="#3a3378"/>
+          <rect x="28" y="22" width="4" height="40" rx="2" fill="#c9902a"/><rect x="88" y="22" width="4" height="40" rx="2" fill="#c9902a"/>
+          <rect x="20" y="50" width="20" height="9" rx="4.5" fill="#d2c332"/>
+          <rect x="72" y="50" width="36" height="9" rx="4.5" fill="#dc4646"/>
+          <rect x="78" y="40" width="24" height="9" rx="4.5" fill="#d2c332" opacity=".35"/>
+          <path d="M84 30 l12 12 M96 30 l-12 12" stroke="#ff7d7d" stroke-width="3" stroke-linecap="round" transform="translate(-60 2)"/>
+          <rect x="14" y="38" width="32" height="9" rx="4.5" fill="#dc4646" opacity=".35"/>
+        </svg>
+        <p>Jamais un <b>grand disque</b> sur un plus petit : seulement sur un plus grand, ou sur une tige vide.</p>
       </div>
     </div>
-  </div>
+  </section>
 
-  <!-- Ce TP -->
-  <div class="section">
-    <div class="section-head">
-      
-      <h3>Ce que tu vas faire dans ce TP</h3>
-    </div>
-    <div class="section-body">
-      <p>Le code du jeu est <b>déjà écrit</b> — la fenêtre de jeu, les graphismes,
-         les animations. Il ne te reste qu'à compléter <b>5 fonctions</b>
-         qui font tourner la logique du jeu.</p>
-      <div class="steps">
-        <div class="step">
-          <div class="step-badge">1</div>
-          <div><b>is_game_over()</b> — la partie est-elle terminée ?</div>
-        </div>
-        <div class="step">
-          <div class="step-badge">2</div>
-          <div><b>is_move_valid()</b> — ce mouvement respecte-t-il les règles ?</div>
-        </div>
-        <div class="step">
-          <div class="step-badge">3</div>
-          <div><b>play()</b> — un bot qui joue automatiquement (algorithme itératif)</div>
-          <span class="lock">après ex. 2</span>
-        </div>
-        <div class="step">
-          <div class="step-badge">4</div>
-          <div><b>play() strict</b> — le bot dépose tout sur C uniquement</div>
-          <span class="lock">après ex. 3</span>
-        </div>
-        <div class="step">
-          <div class="step-badge">5</div>
-          <div><b>play_rec()</b> — version récursive en 3 lignes !</div>
-          <span class="lock">après ex. 4</span>
-        </div>
-      </div>
-    </div>
-  </div>
+  <!-- Le parcours : les 5 exercices, avec la progression réelle -->
+  <section class="home-block">
+    <h3 class="home-h">Ton parcours</h3>
+    <ol class="journey" id="journey"></ol>
+  </section>
 
-  <!-- Imports disponibles -->
-  <div class="section">
-    <div class="section-head">
-      
-      <h3>Ce qui est déjà disponible dans ton code</h3>
-    </div>
-    <div class="section-body">
-      <p>Ces imports sont automatiquement disponibles dans chaque exercice,
-         tu n'as <b>pas besoin</b> de les réécrire :</p>
-      <br>
-      <div class="imports-block">
-        <span class="cmt"># Types Python pour les annotations</span><br>
-        <span class="kw">from</span> typing <span class="kw">import</span>
-        <span class="mod">Dict, Iterator, Tuple</span><br><br>
-        <span class="cmt"># Les objets du jeu — poles contient A, B et C</span><br>
-        <span class="cmt"># poles['A'].num_disks  → nombre de disques sur A</span><br>
-        <span class="cmt"># poles['A'].upper_disk.width  → largeur du disque au sommet</span><br>
-        <span class="kw">from</span> engine <span class="kw">import</span>
-        <span class="mod">Pole, Disk</span>
-      </div>
-    </div>
-  </div>
+  <!-- Ce qui est déjà prêt dans le code -->
+  <section class="home-block">
+    <h3 class="home-h">Déjà prêt dans ton code</h3>
+    <p class="home-p">Tu n'as pas besoin d'écrire ces lignes : elles sont déjà là, dans chaque exercice.</p>
+    <pre class="home-code"><span class="t-com"># Les poteaux : poles['A'], poles['B'] et poles['C']</span>
+poles[<span class="t-str">'A'</span>].num_disks          <span class="t-com"># combien de disques sur A</span>
+poles[<span class="t-str">'A'</span>].upper_disk.width   <span class="t-com"># la largeur du disque du dessus</span>
 
-  <!-- Bouton -->
-  <div class="cta-wrap">
-    <button type="button" class="cta-btn" onclick="switchTab('exercises')">Commencer les exercices →</button>
-    <p class="cta-sub">Les exercices se débloquent dans l'ordre — commence par le 1 !</p>
-  </div>
+<span class="t-kw">from</span> engine <span class="t-kw">import</span> Pole, Disk
+<span class="t-kw">from</span> typing <span class="t-kw">import</span> Dict, Iterator, Tuple</pre>
+    <p class="home-fact">Le savais-tu ? Avec 64 disques, il faut 18 446 744 073 709 551 615 coups.
+      À un coup par seconde, les moines en ont pour plus de 500 milliards d'années.</p>
+  </section>
 
 </div>
-  </div>
 </div>
 
 <!-- panneau exercices -->
@@ -544,6 +501,7 @@
 
 <script>var EXS = %EXERCISES_JSON%;</script>
 <script src="/static/app.js"></script>
+<script src="/static/motion.js"></script>
 <script src="/static/hanoi.js"></script>
 <script src="/static/challenges.js"></script>
 <script src="/static/trophies.js"></script>

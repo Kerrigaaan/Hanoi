@@ -100,6 +100,8 @@ FILES=(
     "static/style-docs.css"
     "static/style-fun.css"
     "static/style-polish.css"
+    "static/style-motion.css"
+    "static/motion.js"
     "static/style-theme.css"
     "static/fonts/fraunces.woff2"
     "static/fonts/atkinson-400.woff2"

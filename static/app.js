@@ -9,6 +9,11 @@ function switchTab(name) {
     p.classList.toggle('active', p.id === 'panel-' + name);
   });
   try { localStorage.setItem('hanoi_tab', name); } catch(e) {}
+  // Un fondu court quand on change d'onglet
+  const panel = document.getElementById('panel-' + name);
+  if (panel && typeof motionOK === 'function' && motionOK()) {
+    panel.classList.remove('tab-enter'); void panel.offsetWidth; panel.classList.add('tab-enter');
+  }
   // Relance l'auto-resize quand on arrive sur l'onglet exercices
   if (name === 'exercises') {
     document.querySelectorAll('#panel-exercises textarea').forEach(autoResize);
@@ -20,15 +25,10 @@ document.addEventListener('click', function(e) {
   if (btn) { e.preventDefault(); switchTab(btn.dataset.tab); }
 });
 
+// Restaure l'onglet au chargement
 (function() {
-  const saved = localStorage.getItem('hanoi_tab');
-  if (saved && saved !== 'accueil') switchTab(saved);
-}());
-
-
-// Restaure onglet au chargement
-(function() {
-  var saved = localStorage.getItem('hanoi_tab');
+  let saved = null;
+  try { saved = localStorage.getItem('hanoi_tab'); } catch(e) {}
   if (saved && saved !== 'accueil') switchTab(saved);
 }());
 
@@ -285,7 +285,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // Recharge la progression depuis le serveur (survit au rechargement de la page)
   fetch('/api/state')
     .then(r => r.json())
-    .then(restoreProgress);
+    .then(restoreProgress)
+    .catch(() => { if (typeof ptIntro === 'function') ptIntro(); });
 });
 
 // Texte collé depuis un document, un PDF ou une messagerie : on remplace ce que Python
@@ -465,11 +466,19 @@ function unlock(exId, quiet) {
   if (!card) return;
   card.classList.remove('locked');
   card.inert = false;
+  if (typeof journeyRender === 'function') journeyRender();   // parcours de l'accueil à jour
   // active aussi le bouton Lancer si présent
   const lb = document.getElementById('lbtn-' + exId);
   if (lb) lb.disabled = false;
   // scroll doux vers la card débloquée (pas pendant la restauration au chargement)
-  if (!quiet) setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+  if (!quiet) {
+    // Avec animations : on laisse d'abord le disque voler jusqu'à la tour, puis la page
+    // glisse vers l'exercice débloqué, qu'un balayage de lumière révèle.
+    const wait = (typeof motionOK === 'function' && motionOK()) ? PT_FLY_MS + 250 : 100;
+    setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), wait);
+    // une fois la carte à l'écran, le reflet de lumière la traverse
+    if (typeof motionUnlock === 'function') setTimeout(() => motionUnlock(card), wait + 900);
+  }
 }
 
 // Marque un exercice comme validé : pastille verte + déblocage du suivant
@@ -479,7 +488,10 @@ function markPassed(id, quiet) {
   if (card) card.classList.add('passed');
   const badge = document.getElementById('badge-' + id);
   if (badge) { badge.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7l3.5 3.5L12 3" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'; badge.style.background = 'var(--green)'; }
-  if (!quiet) {
+  // Tour de progression : à la restauration on l'affiche, après une réussite le disque vole.
+  if (quiet) { if (typeof ptRender === 'function') ptRender(); }
+  else {
+    if (typeof ptFly === 'function') ptFly(id);
     const ex = exById(id), next = EXS.find(e => !passed[e.id]);
     setStatus('ok', next ? `Exercice ${ex.num} réussi ! Passe à l'exercice ${next.num}.`
                          : 'Les 5 exercices sont réussis. Bravo !');
@@ -502,6 +514,7 @@ function restoreProgress(st) {
   if (st.ex4_unlocked) ex4_run = true;
   if (st.ex5_unlocked && typeof revealFunTab === 'function') revealFunTab();
 
+  if (typeof ptRender === 'function') { ptRender(); ptIntro(); }
   const next = EXS.find(ex => !passed[ex.id]);
   if (EXS.some(ex => passed[ex.id])) {
     setStatus('info', next ? `Bon retour ! Reprends à l'exercice ${next.num}.`
@@ -559,6 +572,10 @@ function caseHtml(c, open, exId, idx) {
         <div class="rep-row"><span class="k">Obtenu</span><code>${esc(c.got)}</code></div>
         ${showMoves ? `<div class="rep-row"><span class="k">Coups</span><span class="moves">${movesHtml(c)}</span></div>` : ''}
         ${c.hint ? `<div class="rep-hint">💡 ${esc(c.hint)}</div>` : ''}
+        ${showMoves && exId
+          ? `<div><button type="button" class="replay-btn" data-ex="${exId}" data-idx="${idx}"
+                  onclick="replayCase(this)">▶ Revoir la partie</button></div>`
+          : ''}
       </div>
     </div>
   </details>`;
@@ -574,6 +591,7 @@ function renderReport(exId, d) {
   const main = cases.filter(c => !c.bonus), bonus = cases.filter(c => c.bonus);
   const nOk = main.filter(c => c.ok).length;
   let html = warns.map(w => `<div class="rep-warn">${esc(w)}</div>`).join('');
+  _reportCases[exId] = cases;                      // pour « Revoir la partie »
   const at = c => cases.indexOf(c);
   if (main.length) {
     html += `<div class="rep-title"><span>Cas testés : <span class="rep-count" data-to="${nOk}" data-total="${main.length}">${nOk}</span>/${main.length} réussi${nOk > 1 ? 's' : ''}</span>`
