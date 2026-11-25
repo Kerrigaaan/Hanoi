@@ -103,6 +103,8 @@ FILES=(
     "static/style-motion.css"
     "static/motion.js"
     "static/style-theme.css"
+    "static/style-spectacle.css"
+    "static/decor.js"
     "static/fonts/fraunces.woff2"
     "static/fonts/atkinson-400.woff2"
     "static/fonts/atkinson-700.woff2"
