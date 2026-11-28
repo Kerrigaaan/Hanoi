@@ -145,6 +145,7 @@ poles[<span class="t-str">'A'</span>].upper_disk.width   <span class="t-com"># l
     <a class="nav-link" href="#yield">Le mot-clé yield</a>
     <a class="nav-link" href="#recursion">La récursion</a>
     <a class="nav-link" href="#objets">Accéder à un objet</a>
+    <a class="nav-link" href="#deboguer">Tester et déboguer</a>
   </nav>
 
   <!-- ── Contenu ── -->
@@ -467,6 +468,49 @@ poles[<span class="t-str">'A'</span>].upper_disk.width   <span class="t-com"># l
       </div>
     </div>
 
+    <!-- TESTER ET DÉBOGUER -->
+    <div class="doc-section" id="deboguer">
+      <div class="doc-head">
+        <h2>Tester et déboguer ton code</h2>
+      </div>
+      <div class="doc-body">
+        <div class="sub">
+          <div class="sub-title">Le bouton ▶ Tester</div>
+          <ul>
+            <li>Il essaie ta fonction sur <b>plusieurs situations</b> et affiche un cas par ligne : ✅ réussi, ❌ raté.</li>
+            <li>Clique sur un cas pour voir le <b>dessin des poteaux</b>, ce qui était attendu et ce que ta fonction a renvoyé.</li>
+            <li>Pour <ic>play()</ic> et <ic>play_rec()</ic>, le test joue la partie <b>sans ouvrir le jeu</b> et montre la liste des coups : tu vois exactement où ça coince.</li>
+            <li>Les cas « Pour aller plus loin » ⚠️ vérifient que ton code marche avec un autre nombre de disques. Ils ne bloquent pas l'exercice (sauf si ton enseignant les a rendus obligatoires).</li>
+          </ul>
+        </div>
+        <div class="sub">
+          <div class="sub-title">Afficher des valeurs avec print()</div>
+          <p>Ajoute un <ic>print()</ic> dans ta fonction pour voir ce qui se passe : ce qui est affiché apparaît sous ton code, dans l'encadré 🖨️.</p>
+          <div class="code-block">
+            <div class="code-label">Exemple</div>
+            <pre><span class="kw">def</span> <span class="fn">is_game_over</span>(<span class="var">poles</span>)<span class="op">:</span>
+    <span class="fn">print</span>(<span class="st">'Disques sur C :'</span>, <span class="var">poles</span>[<span class="st">'C'</span>].<span class="var">num_disks</span>)
+    ...</pre>
+          </div>
+        </div>
+        <div class="sub">
+          <div class="sub-title">Raccourcis de l'éditeur</div>
+          <ul>
+            <li><ic>Ctrl</ic> + <ic>Entrée</ic> : tester (ou lancer le jeu).</li>
+            <li><ic>Entrée</ic> après un <ic>:</ic> ajoute automatiquement les 4 espaces.</li>
+            <li><ic>Tab</ic> / <ic>Maj</ic> + <ic>Tab</ic> : décaler une ou plusieurs lignes vers la droite / la gauche.</li>
+            <li><ic>Ctrl</ic> + <ic>/</ic> : transformer des lignes en commentaire (et inversement).</li>
+            <li><ic>Ctrl</ic> + <ic>Z</ic> : annuler. Le bouton <b>↺ Code de départ</b> remet le code du début.</li>
+            <li>Pas besoin de <ic>Ctrl</ic> + <ic>S</ic> : ton code est sauvegardé tout seul à chaque touche.</li>
+          </ul>
+        </div>
+        <div class="tip">
+          <span class="tip-icon" style="font-size:16px;flex-shrink:0">i</span>
+          <span>Bloqué ? Le bouton <b>💡 Indice</b> donne un coup de pouce, un indice à la fois. Essaie d'abord avec le premier !</span>
+        </div>
+      </div>
+    </div>
+
   </div><!-- /content -->
 </div><!-- /layout -->
 </div>
@@ -509,6 +553,7 @@ poles[<span class="t-str">'A'</span>].upper_disk.width   <span class="t-com"># l
 <script src="/static/app.js"></script>
 <script src="/static/motion.js"></script>
 <script src="/static/decor.js"></script>
+<script src="/static/illustrations.js"></script>
 <script src="/static/spectacle.js"></script>
 <script src="/static/hanoi.js"></script>
 <script src="/static/challenges.js"></script>
