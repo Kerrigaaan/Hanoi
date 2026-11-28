@@ -107,6 +107,7 @@ FILES=(
     "static/spectacle.js"
     "static/decor.js"
     "static/illustrations.js"
+    "static/sound.js"
     "static/fonts/fraunces.woff2"
     "static/fonts/atkinson-400.woff2"
     "static/fonts/atkinson-700.woff2"

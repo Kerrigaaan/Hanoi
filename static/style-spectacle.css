@@ -424,6 +424,16 @@ canvas.scene-layer { display: block; }
 @keyframes tierRing { from { opacity: 1; scale: .4; } to { opacity: 0; scale: 2.6; } }
 @media (prefers-reduced-motion: reduce) { .tier-flash { display: none; } }
 
+/* ═════════ Le bouton de l'ambiance sonore (sound.js) ═════════ */
+.sound-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; flex-shrink: 0;
+  border-radius: 50%; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.04);
+  color: var(--brume); cursor: pointer; transition: background .2s, color .2s, border-color .2s, box-shadow .2s;
+}
+.sound-btn:hover { background: rgba(255,255,255,.08); color: var(--ivoire); }
+.sound-btn.on { color: #251900; background: var(--or); border-color: var(--or); box-shadow: 0 0 18px rgba(245,193,90,.45); }
+.sound-btn:focus-visible { outline: 2px solid var(--or-clair); outline-offset: 2px; }
+
 /* ═════════ Téléphone ═════════ */
 /* le halo de la carte enseignant déborde sur les côtés : sans ça, un écran étroit défile de côté */
 .admin-wrap { overflow-x: clip; }

@@ -495,6 +495,7 @@ function markPassed(id, quiet) {
   if (quiet) { if (typeof ptRender === 'function') ptRender(); }
   else {
     if (typeof ptFly === 'function') ptFly(id);
+    if (window.hanoiSound) window.hanoiSound.gong();         // un gong, si l'ambiance sonore est allumée
     const ex = exById(id), next = EXS.find(e => !passed[e.id]);
     setStatus('ok', next ? `Exercice ${ex.num} réussi ! Passe à l'exercice ${next.num}.`
                          : 'Les 5 exercices sont réussis. Bravo !');
