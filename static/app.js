@@ -17,6 +17,7 @@ function switchTab(name) {
   // Relance l'auto-resize quand on arrive sur l'onglet exercices
   if (name === 'exercises') {
     document.querySelectorAll('#panel-exercises textarea').forEach(autoResize);
+    if (typeof railFill === 'function') requestAnimationFrame(railFill);
   }
 }
 
@@ -467,6 +468,7 @@ function unlock(exId, quiet) {
   card.classList.remove('locked');
   card.inert = false;
   if (typeof journeyRender === 'function') journeyRender();   // parcours de l'accueil à jour
+  if (quiet && typeof sealBreak === 'function') sealBreak(card, true);   // restauration : sans effet
   // active aussi le bouton Lancer si présent
   const lb = document.getElementById('lbtn-' + exId);
   if (lb) lb.disabled = false;
@@ -476,7 +478,8 @@ function unlock(exId, quiet) {
     // glisse vers l'exercice débloqué, qu'un balayage de lumière révèle.
     const wait = (typeof motionOK === 'function' && motionOK()) ? PT_FLY_MS + 250 : 100;
     setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), wait);
-    // une fois la carte à l'écran, le reflet de lumière la traverse
+    // une fois la carte à l'écran : le sceau éclate, puis le reflet de lumière la traverse
+    if (typeof sealBreak === 'function') setTimeout(() => sealBreak(card), wait + 650);
     if (typeof motionUnlock === 'function') setTimeout(() => motionUnlock(card), wait + 900);
   }
 }
