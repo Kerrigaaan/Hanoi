@@ -408,6 +408,95 @@ canvas.scene-layer { display: block; }
     radial-gradient(120% 90% at 50% 0%, #251f62, #120f33);
 }
 
+/* ═════════ La vitrine des trophées : une armoire laquée, de vraies médailles ═════════ */
+.fun-score {
+  background:
+    linear-gradient(115deg, rgba(255,255,255,.07) 0, rgba(255,255,255,0) 20%, rgba(255,255,255,0) 62%, rgba(255,255,255,.045) 70%, rgba(255,255,255,0) 77%),
+    radial-gradient(120% 90% at 50% 0%, #4c1b1e, #250b11 72%);
+  border: 1px solid rgba(245,193,90,.55); border-radius: 18px;
+  box-shadow: inset 0 0 0 4px #1a070b, inset 0 0 0 5px rgba(245,193,90,.3), inset 0 24px 46px rgba(0,0,0,.42), 0 18px 40px rgba(0,0,0,.45);
+}
+.fun-score .tw-cat { color: #f3d9a6; font-family: var(--f-titre); font-variation-settings: "SOFT" 100; font-size: 16px; }
+.fun-score .tw-rank-sub { color: #e9cfc4; }
+.fun-score .tw-ring-bg { stroke: #3a1418; }
+.fun-score .tw-stat { background: rgba(0,0,0,.25); border-color: rgba(245,193,90,.25); color: #f6e7d2; display: inline-flex; align-items: center; gap: 6px; }
+.tw-grid { position: relative; padding: 6px 4px 18px; }
+.tw-grid::after {                                   /* l'étagère de bois laqué */
+  content: ''; position: absolute; left: -10px; right: -10px; bottom: 0; height: 9px; border-radius: 2px;
+  background: linear-gradient(180deg, #7a3029 0, #4a1617 60%, #2a0b0d 100%);
+  box-shadow: 0 8px 12px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,200,170,.35);
+}
+.troph { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 18px 4px 6px; }
+.troph::after { display: none !important; }
+.troph:hover { transform: translateY(-3px); }
+.troph-name { color: #f6ead8; }
+.troph-sub { color: #d9bfb3; }
+.troph.locked { opacity: 1; }
+.troph.locked .troph-name, .troph.locked .troph-sub { color: #a88f8a; }
+
+.troph-medal {
+  position: relative; width: 60px; height: 60px; margin: 0 auto 9px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; isolation: isolate;
+}
+.troph-medal::before {                              /* le ruban */
+  content: ''; position: absolute; left: 50%; top: -18px; width: 30px; height: 30px; translate: -50% 0; z-index: -1;
+  background: linear-gradient(90deg, var(--r1, #b8262c) 0 34%, var(--r2, #f3d9a6) 34% 66%, var(--r1, #b8262c) 66%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+  filter: drop-shadow(0 2px 2px rgba(0,0,0,.4));
+}
+.troph-medal::after {                               /* l'éclat de lumière qui passe sur le métal */
+  content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: linear-gradient(115deg, rgba(255,255,255,0) 35%, rgba(255,255,255,.6) 50%, rgba(255,255,255,0) 62%);
+  background-size: 260% 100%; background-position: 160% 0; opacity: 0;
+}
+.troph.earned .troph-medal::after { opacity: 1; animation: medalShine 6s ease-in-out infinite; animation-delay: calc(var(--d, 0) * 1s); }
+.troph-icon { display: flex; }
+.troph-icon svg { width: 28px; height: 28px; }
+.medal-gold   { --r1: #b8262c; --r2: #f3d9a6;
+  background: radial-gradient(circle at 34% 28%, #fff7cc 0, #f6d46c 24%, #cf9a2e 58%, #7a5310 100%);
+  box-shadow: inset 0 0 0 3px rgba(255,236,170,.55), inset 0 -5px 9px rgba(90,45,0,.5), 0 6px 14px rgba(0,0,0,.5), 0 0 22px rgba(245,193,90,.4); }
+.medal-silver { --r1: #2f4fa8; --r2: #dfe6ff;
+  background: radial-gradient(circle at 34% 28%, #ffffff 0, #e3e9f2 24%, #9aa7b8 60%, #4c5566 100%);
+  box-shadow: inset 0 0 0 3px rgba(255,255,255,.55), inset 0 -5px 9px rgba(30,40,60,.45), 0 6px 14px rgba(0,0,0,.5), 0 0 18px rgba(200,215,240,.3); }
+.medal-bronze { --r1: #1f7a52; --r2: #e8d3b0;
+  background: radial-gradient(circle at 34% 28%, #ffe2c2 0, #e3a46c 24%, #a8622c 60%, #57290e 100%);
+  box-shadow: inset 0 0 0 3px rgba(255,214,170,.5), inset 0 -5px 9px rgba(60,20,0,.5), 0 6px 14px rgba(0,0,0,.5), 0 0 18px rgba(220,140,70,.3); }
+.medal-gold .troph-icon, .medal-silver .troph-icon, .medal-bronze .troph-icon {   /* l'icône frappée dans le métal */
+  filter: grayscale(1) brightness(.32) sepia(.6) drop-shadow(0 1px 0 rgba(255,250,225,.65));
+}
+.medal-tried, .medal-locked { --r1: #3a2a40; --r2: #5a4a5e;
+  background: radial-gradient(circle at 34% 28%, #57527c 0, #34305e 45%, #1a1738 100%);
+  box-shadow: inset 0 0 0 3px rgba(255,255,255,.08), inset 0 -4px 8px rgba(0,0,0,.45), 0 5px 10px rgba(0,0,0,.45); }
+.medal-tried { --r1: #1f6a4a; --r2: #7fd8b0; }
+.medal-tried .troph-icon, .medal-locked .troph-icon { filter: grayscale(1) brightness(.85) opacity(.55); }
+.troph-lock {
+  position: absolute; right: -2px; bottom: -2px; width: 20px; height: 20px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f3d9a6, #b07f2e 70%);
+  box-shadow: 0 2px 4px rgba(0,0,0,.5);
+}
+.troph-lock::before {                              /* un petit cadenas dessiné */
+  content: ''; position: absolute; left: 6px; top: 8px; width: 8px; height: 7px; border-radius: 1.5px; background: #3a2408;
+}
+.troph-lock::after {
+  content: ''; position: absolute; left: 7px; top: 3.5px; width: 4px; height: 5px; border: 1.6px solid #3a2408; border-bottom: 0; border-radius: 4px 4px 0 0;
+}
+.troph-check {
+  position: absolute; right: -3px; bottom: -3px; width: 20px; height: 20px; border-radius: 50%;
+  background: #2fa979; color: #eafff4; font-size: 12px; font-weight: 800; line-height: 20px; text-align: center;
+  box-shadow: 0 2px 4px rgba(0,0,0,.5);
+}
+.troph.is-new .troph-medal { animation: medalDrop .9s cubic-bezier(.3, 1.45, .5, 1) both; }
+.troph.is-new .troph-medal::after { animation: medalShine 1.4s ease-out .7s 2 both; }
+@keyframes medalDrop { from { transform: translateY(-46px) rotate(-14deg) scale(.6); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes medalShine { 0%, 70% { background-position: 160% 0; } 100% { background-position: -60% 0; } }
+.mini-medal {
+  display: inline-block; width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0;
+  box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.4), 0 1px 2px rgba(0,0,0,.5) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .troph-medal::after, .troph.is-new .troph-medal { animation: none !important; }
+}
+
 /* ═════════ Accueil : un étage de la pagode s'allume (niveau réussi) ; le crépuscule ═════════ */
 .hero2 .stage-stars { opacity: calc(1 - var(--dusk, 0) * .6); }
 .tier-flash {

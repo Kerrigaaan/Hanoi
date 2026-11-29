@@ -99,14 +99,21 @@ function funRank(pct) {
   return { name: 'Novice', icon: w(SVG_TARGET) };
 }
 
-function funTroph(icon, title, state, badge, tint, sub) {
-  return '<div class="troph ' + state + (tint ? ' ' + tint : '') + '" title="' + title + '">' +
-    '<div class="troph-badge">' + badge + '</div>' +
-    '<div class="troph-icon">' + icon + '</div>' +
+// Une tuile de la vitrine : une vraie médaille (or, argent, bronze), ou un jeton terne si elle
+// n'est pas encore gagnée. L'icône du jeu est frappée dans le métal.
+function funTroph(icon, title, state, badge, tint, sub, id) {
+  const kind = tint ? tint.replace('m-', '') : state;            // gold | silver | bronze | tried | locked
+  return '<div class="troph ' + state + (tint ? ' ' + tint : '') + '" data-medal="' + (id || '') + ':' + kind + '" title="' + title + '">' +
+    '<div class="troph-medal medal-' + kind + '">' +
+      '<span class="troph-icon">' + icon + '</span>' +
+      (state === 'locked' ? '<span class="troph-lock" aria-hidden="true"></span>' : '') +
+      (state === 'tried' ? '<span class="troph-check" aria-hidden="true">✓</span>' : '') +
+    '</div>' +
     '<div class="troph-name">' + title + '</div>' +
     '<div class="troph-sub">' + sub + '</div>' +
   '</div>';
 }
+const MINI_MEDAL = k => '<i class="mini-medal medal-' + k + '" aria-hidden="true"></i>';
 
 function funRenderScore() {
   const box = document.getElementById('funScore');
@@ -120,8 +127,8 @@ function funRenderScore() {
     if (m === 'silver') { silvers++; points += 2; }
     if (m === 'bronze') { bronzes++; points += 1; }
     if (m) return funTroph(c.icon, c.title, 'earned', MEDAL_EMOJI[m], 'm-' + m,
-                           m === 'gold' ? 'Médaille d’or' : (m === 'silver' ? 'Médaille d’argent' : 'Médaille de bronze'));
-    return funTroph(c.icon, c.title, 'locked', '🔒', '', 'À décrocher');
+                           m === 'gold' ? 'Médaille d’or' : (m === 'silver' ? 'Médaille d’argent' : 'Médaille de bronze'), c.id);
+    return funTroph(c.icon, c.title, 'locked', '🔒', '', 'À décrocher', c.id);
   }).join('');
 
   let won = 0, played = 0;
@@ -133,10 +140,10 @@ function funRenderScore() {
       if (m === 'gold')   { golds++;   points += 3; }
       if (m === 'silver') { silvers++; points += 2; }
       if (m === 'bronze') { bronzes++; points += 1; }
-      return funTroph(g.icon, g.title, 'earned', MEDAL_EMOJI[m], 'm-' + m, 'Record : ' + rec);
+      return funTroph(g.icon, g.title, 'earned', MEDAL_EMOJI[m], 'm-' + m, 'Record : ' + rec, g.id);
     }
-    if (lsGet('hanoi_mp_' + g.id)) { played++; return funTroph(g.icon, g.title, 'tried', '✓', '', rec ? 'Record : ' + rec : 'Essayé'); }
-    return funTroph(g.icon, g.title, 'locked', '🔒', '', 'Pas encore joué');
+    if (lsGet('hanoi_mp_' + g.id)) { played++; return funTroph(g.icon, g.title, 'tried', '✓', '', rec ? 'Record : ' + rec : 'Essayé', g.id); }
+    return funTroph(g.icon, g.title, 'locked', '🔒', '', 'Pas encore joué', g.id);
   }).join('');
 
   const total = FUN_CHALLENGES.length + MINI_GAMES.length;
@@ -157,9 +164,9 @@ function funRenderScore() {
         '<div class="tw-rank-name">' + rank.icon + ' ' + rank.name + '</div>' +
         '<div class="tw-rank-sub">' + earned + ' / ' + total + ' trophées · ' + points + ' points</div>' +
         '<div class="tw-stats">' +
-          '<span class="tw-stat g">🥇 ' + golds + '</span>' +
-          '<span class="tw-stat s">🥈 ' + silvers + '</span>' +
-          '<span class="tw-stat b">🥉 ' + bronzes + '</span>' +
+          '<span class="tw-stat g" title="Médailles d’or">' + MINI_MEDAL('gold') + golds + '</span>' +
+          '<span class="tw-stat s" title="Médailles d’argent">' + MINI_MEDAL('silver') + silvers + '</span>' +
+          '<span class="tw-stat b" title="Médailles de bronze">' + MINI_MEDAL('bronze') + bronzes + '</span>' +
           '<span class="tw-stat w">🏆 ' + won + '</span>' +
           '<span class="tw-stat t">🎮 ' + played + '</span>' +
         '</div>' +
@@ -169,4 +176,18 @@ function funRenderScore() {
     '<div class="tw-grid">' + chTrophies + '</div>' +
     '<div class="tw-cat">Mini-jeux</div>' +
     '<div class="tw-grid">' + miTrophies + '</div>';
+
+  // Les médailles gagnées depuis la dernière visite tombent dans la vitrine avec un éclat de lumière
+  let seen = {};
+  try { seen = JSON.parse(localStorage.getItem('hanoi_medailles_vues') || '{}') || {}; } catch (e) { seen = {}; }
+  const now = {};
+  box.querySelectorAll('.troph.earned').forEach(t => {
+    const [id, kind] = (t.dataset.medal || ':').split(':');
+    now[id] = kind;
+    if (seen[id] !== kind) t.classList.add('is-new');
+  });
+  clearTimeout(funRenderScore._t);
+  funRenderScore._t = setTimeout(() => {
+    try { localStorage.setItem('hanoi_medailles_vues', JSON.stringify(Object.assign(seen, now))); } catch (e) { /* stockage plein */ }
+  }, 2500);
 }
