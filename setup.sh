@@ -80,6 +80,7 @@ FILES=(
     # Moteur du jeu (fenêtre pygame)
     "engine/__init__.py"
     "engine/scene.py"
+    "engine/theme.py"
     # Logique serveur et exercices
     "tp/__init__.py"
     "tp/server.py"
@@ -119,6 +120,12 @@ FILES=(
     "static/trophies.js"
     # Image de l'écran de félicitations
     "assets/zerg.png"
+    # Polices de la fenêtre de jeu (pygame)
+    "assets/fonts/fraunces-titre.ttf"
+    "assets/fonts/atkinson-400.ttf"
+    "assets/fonts/atkinson-700.ttf"
+    "assets/fonts/jetbrains-mono.ttf"
+    "assets/fonts/LICENCES.txt"
     # Tests de non-régression
     "tests/__init__.py"
     "tests/test_regressions.py"
