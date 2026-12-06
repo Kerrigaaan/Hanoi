@@ -347,12 +347,15 @@ def _echo_console(text: str) -> str:
 # _ZERG_B64 est importé depuis tp.assets (image chargée depuis assets/zerg.png)
 
 
-def launch_pygame(codes_by_id, ex_id=''):
+def launch_pygame(codes_by_id, ex_id='', sound=False):
     """
     Assemble le code élève fonction par fonction :
     - parcourt les exercices dans l'ordre
     - pour chaque fonction trouvée, la version la plus récente NON-STUB gagne
     (ex4 peut écraser ex3 si sa version est réellement implémentée)
+
+    sound=True : les sons de la fenêtre démarrent allumés (l'ambiance sonore de la
+    page était allumée au moment du lancement).
 
     Renvoie (ok, message, game_ok, console) — console = les print() de l'élève.
     """
@@ -437,6 +440,9 @@ def launch_pygame(codes_by_id, ex_id=''):
                 False, "")
 
     stu_code = "\n\n".join(imports + assigns + list(merged.values()))
+    # Le nom de l'exercice, affiché en haut de la fenêtre de jeu
+    idx = next((i for i, e in enumerate(EXERCISES) if e["id"] == ex_id), None)
+    label = f"Exercice {idx + 1} · {EXERCISES[idx]['title']}" if idx is not None else None
 
     script = f"""
 import os
@@ -479,28 +485,39 @@ from typing import Dict, Iterator, Tuple
 {_CELEBRATION_CODE}
 
 def _show_error(title, lines):
+    # Fenêtre d'erreur, avant même que le jeu puisse démarrer (fonction manquante, plantage)
     import pygame
+    from engine import theme as _t
     pygame.init()
-    W, H = 740, 300
+    W, H = 920, 440
     screen = pygame.display.set_mode((W, H))
-    pygame.display.set_caption(title)
-    font  = pygame.font.SysFont(None, 27)
-    small = pygame.font.SysFont(None, 22)
-    screen.fill((28, 6, 6))
-    pygame.draw.rect(screen, (120, 20, 20), (0, 0, W, 46))
-    screen.blit(font.render(title, True, (255, 120, 120)), (16, 12))
-    for i, line in enumerate(lines[:8]):
-        screen.blit(small.render(str(line)[:92], True, (210, 170, 100)), (16, 58 + i * 26))
-    screen.blit(small.render("Appuie sur une touche ou ferme la fenêtre.", True, (110,110,110)), (16, 262))
-    pygame.display.flip()
+    pygame.display.set_caption("Tours de Hanoï — " + title)
+    fond = _t.vgradient(W, H, [(0, (12, 10, 34)), (0.6, (28, 22, 66)), (1, (54, 40, 104))])
+    tf, cf, hf = _t.font("titre", 32), _t.font("code", 16), _t.font("texte", 17)
     running = True
     while running:
         for ev in pygame.event.get():
-            if ev.type in (pygame.QUIT, pygame.KEYDOWN):
+            if ev.type in (pygame.QUIT, pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN):
                 running = False
+        screen.blit(fond, (0, 0))
+        _t.panel(screen, (24, 22, W - 48, H - 44), fill=(30, 18, 56, 240), border=_t.CORAIL, radius=18)
+        _t.warning_icon(screen, 62, 62, 34)
+        _t.text(screen, title, tf, _t.CORAIL, (92, 42))
+        y = 100
+        for line in [str(l) for l in lines][:9]:
+            while cf.size(line)[0] > W - 110 and len(line) > 4:
+                line = line[:-4] + "…"
+            _t.text(screen, line, cf, _t.BRUME, (56, y), shadow=False)
+            y += cf.get_linesize()
+        _t.text(screen, "Corrige ton code dans la page, puis relance le jeu. Une touche ferme cette fenêtre.",
+                hf, _t.BRUME2, (56, H - 66), shadow=False)
+        pygame.display.flip()
+        pygame.time.wait(30)
     pygame.quit()
 
 EX_ID = "{ex_id}"
+LABEL = {label!r}
+SOUND_ON = {bool(sound)!r}
 
 # ── Erreurs affichées dans la fenêtre : en français clair, comme le bouton « Tester »
 try:
@@ -570,6 +587,9 @@ try:
         move_generator=_limite_gen(_generator),
         num_disks={NUM_DISKS},
         win_pole=('C' if EX_ID in ('ex4', 'ex5') else None),
+        label=LABEL,
+        sound=SOUND_ON,
+        win_hint=("fêter ça" if EX_ID in ('ex4', 'ex5') else "revenir au TP"),
     )
     scene.run()
     # ── Victoire ! Écran de félicitation selon l'exercice ──

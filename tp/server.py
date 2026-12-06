@@ -137,7 +137,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(result)
         elif path == "/api/launch":
             ex_id = data.get("ex_id", "")
-            ok, msg, game_ok, console = launch_pygame(data.get("codes", {}), ex_id=ex_id)
+            ok, msg, game_ok, console = launch_pygame(data.get("codes", {}), ex_id=ex_id,
+                                                      sound=bool(data.get("son")))
             if game_ok:
                 progress.set_unlocked(self._sid(), f"{ex_id}_unlocked")
             self._send_json({"ok": ok, "message": msg, "game_success": game_ok,

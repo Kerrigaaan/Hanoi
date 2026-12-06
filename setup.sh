@@ -81,6 +81,7 @@ FILES=(
     "engine/__init__.py"
     "engine/scene.py"
     "engine/theme.py"
+    "engine/sound.py"
     # Logique serveur et exercices
     "tp/__init__.py"
     "tp/server.py"

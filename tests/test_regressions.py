@@ -760,3 +760,105 @@ def test_server_serves_embedded_fonts_safely():
                 assert e.code == 404
     finally:
         srv.shutdown()
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# Fenêtre de jeu (pygame) : explications, paramètres de lancement, rendu
+# ──────────────────────────────────────────────────────────────────────────
+def test_wrong_move_is_explained_with_disk_numbers():
+    # Le validateur de l'élève accepte un gros disque sur un petit : le moteur refuse,
+    # et la fenêtre explique pourquoi (numéros des disques, du plus petit au plus grand).
+    def play(n, poles):
+        yield ("A", "B")
+        yield ("A", "B")
+    sc = _make_scene(lambda p, s, d: True, lambda p: False, play, None)
+    g = _drive_scene(sc)
+    assert g["state"] == "wrong move"
+    assert "disque n°2" in g["fail_msg"] and "disque n°1" in g["fail_msg"]
+    assert "is_move_valid()" in g["fail_msg"]
+
+
+def test_refused_legal_move_points_to_is_move_valid():
+    def play(n, poles):
+        yield ("A", "C")
+    sc = _make_scene(lambda p, s, d: False, lambda p: False, play, None)
+    g = _drive_scene(sc)
+    assert g["state"] == "wrong move" and "respecte pourtant les règles" in g["fail_msg"]
+
+
+def test_finished_tower_but_is_game_over_never_true_is_explained():
+    def play(n, poles, a="A", b="B", c="C"):
+        if n == 0:
+            return
+        yield from play(n - 1, poles, a, c, b)
+        yield (a, c)
+        yield from play(n - 1, poles, b, a, c)
+    sc = _make_scene(_IV_OK, lambda p: False, play, "C")
+    g = _drive_scene(sc)
+    sc._start_next_move(g)                    # le générateur est épuisé
+    assert g["state"] == "wrong move" and "is_game_over()" in g["fail_msg"]
+
+
+def test_auto_play_speed_keeps_animation_short():
+    from engine.scene import SPEEDS, ANIM_DURATION
+    sc = _make_scene(_IV_OK, lambda p: False, lambda n, p: iter([("A", "C")]), None)
+    g = sc._reset_game()
+    sc._anim_dur = min(ANIM_DURATION, 0.8 / SPEEDS[-1])
+    sc._start_next_move(g)
+    assert sc._anim["dur"] < 0.1
+    assert sc._advance_anim(0.1) is True      # un coup très rapide se termine en une image
+
+
+def test_game_fonts_are_installed():
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    setup = (root / "setup.sh").read_text(encoding="utf-8")
+    for f in ("fraunces-titre.ttf", "atkinson-400.ttf", "atkinson-700.ttf", "jetbrains-mono.ttf"):
+        assert (root / "assets/fonts" / f).is_file(), f
+        assert f'"assets/fonts/{f}"' in setup, f
+    for f in ("engine/theme.py", "engine/sound.py"):
+        assert f'"{f}"' in setup, f
+
+
+def test_game_window_draws_every_state_offscreen():
+    # Rendu sans écran (pilote « dummy ») de chaque état : partie, coup en vol,
+    # victoire, mouvement impossible, erreur — sans planter.
+    import os
+    os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+    os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+    import pygame
+    from engine.scene import HanoiScene
+    from engine import theme
+
+    def play(n, poles):
+        yield ("A", "C")
+        yield ("A", "B")
+        yield ("A", "B")
+    pygame.init()
+    try:
+        screen = pygame.display.set_mode((960, 600))
+        sc = HanoiScene(_IV_OK, lambda p: False, play, num_disks=3, win_pole="C",
+                        label="Exercice 3 · Le bot")
+        sc._time = 0.0
+        g = sc._reset_game()
+        sc._draw_frame(screen, g)
+        sc._start_next_move(g)
+        sc._advance_anim(0.15)
+        sc._draw_frame(screen, g)              # disque en vol, tiges éclairées
+        sc._advance_anim(1.0)
+        sc._anim = None
+        sc._start_next_move(g)
+        sc._advance_anim(1.0)
+        sc._anim = None
+        sc._start_next_move(g)                 # gros disque sur petit : refusé
+        assert g["state"] == "wrong move"
+        sc._draw_frame(screen, g)
+        g["state"], sc._win_t = "win", 1.0
+        sc._draw_frame(screen, g)
+        g["state"], g["error_msg"] = "error", "Ta fonction play() a provoqué une erreur : KeyError — 'D'"
+        sc._draw_frame(screen, g)
+        assert theme.font("titre", 20).size("Tours de Hanoï")[0] > 0
+    finally:
+        pygame.quit()
+    # après pygame.quit(), les polices sont oubliées (la fenêtre suivante recharge les siennes)
+    assert not theme._FONTS

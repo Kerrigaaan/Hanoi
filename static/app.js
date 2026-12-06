@@ -707,7 +707,8 @@ async function launchNow(id, btn, msg) {
     const res = await fetch('/api/launch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ codes: codes(), ex_id: id })
+      // son : la fenêtre de jeu démarre avec ses sons si l'ambiance sonore de la page est allumée
+      body: JSON.stringify({ codes: codes(), ex_id: id, son: !!(window.hanoiSound && window.hanoiSound.isOn()) })
     });
     d = await res.json();
   } catch {
