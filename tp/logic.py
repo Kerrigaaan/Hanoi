@@ -2,7 +2,6 @@
 import os, sys, builtins, traceback, tempfile, subprocess, ast, textwrap, json, keyword, difflib
 
 from tp.exercises   import EXERCISES, BONUS_BLOQUANTS
-from tp.assets      import _ZERG_B64
 from tp.celebration import _CELEBRATION_CODE
 from tp.feedback    import fr_syntax_cause, is_recursive, is_stub, word_hint, top_level_functions
 
@@ -343,10 +342,6 @@ def _echo_console(text: str) -> str:
     return text
 
 
-# ── Image Zerg embarquée en base64 ──────────────────────────────────────────
-# _ZERG_B64 est importé depuis tp.assets (image chargée depuis assets/zerg.png)
-
-
 def launch_pygame(codes_by_id, ex_id='', sound=False):
     """
     Assemble le code élève fonction par fonction :
@@ -450,9 +445,6 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "hide")
 import sys
 sys.path.insert(0, {repr(BASE_DIR)})
 import pygame
-
-# Image Zerg embarquée
-_ZERG_B64 = "{_ZERG_B64}"
 
 
 # Laisse passer les print() de l'élève, mais pas plus de 20 000 caractères

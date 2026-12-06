@@ -809,6 +809,27 @@ def test_auto_play_speed_keeps_animation_short():
     assert sc._advance_anim(0.1) is True      # un coup très rapide se termine en une image
 
 
+def test_launch_passes_label_and_sound_without_zerg_image(monkeypatch):
+    codes = {"ex1": IS_GAME_OVER_STRICT, "ex2": IS_MOVE_VALID, "ex3": PLAY,
+             "ex4": IS_GAME_OVER_STRICT + "\n" + PLAY}
+    import tp.logic as logic
+    captured = {}
+
+    class _Res:
+        returncode, stdout = 0, ""
+
+    def fake_run(cmd, **kw):
+        captured["script"] = open(cmd[1], encoding="utf-8").read()
+        return _Res()
+    monkeypatch.setattr(logic.subprocess, "run", fake_run)
+    logic.launch_pygame(codes, ex_id="ex4", sound=True)
+    script = captured["script"]
+    compile(script, "lancement.py", "exec")
+    assert "LABEL = 'Exercice 4 · " in script and "SOUND_ON = True" in script
+    assert "label=LABEL" in script and "sound=SOUND_ON" in script
+    assert "ZERG" not in script and len(script) < 60000
+
+
 def test_game_fonts_are_installed():
     from pathlib import Path
     root = Path(__file__).resolve().parent.parent

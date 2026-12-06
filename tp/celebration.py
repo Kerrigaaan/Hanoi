@@ -1,344 +1,155 @@
-# Code pygame de célébration injecté dans le sous-processus
-
-# ── Code de célébration injecté dans le script pygame ────────────────────────
-# Affiche un écran de félicitations spectaculaire après une victoire (ex4 / ex5) :
-# ciel étoilé, vrais feux d'artifice (lueur additive), confettis, emblème lumineux
-# et titre animé. Tout est self-contained : ne dépend que de pygame et de _ZERG_B64.
+# ── Écran de félicitations, injecté dans le script pygame (exercices 4 et 5) ──
+# L'aube se lève sur le lac, comme la cérémonie de la page : ciel rose et or, pitons,
+# pagode allumée, lanternes célestes qui montent, oiseaux, et la tour qui se reconstruit
+# disque après disque au premier plan. Le décor vient de engine/theme.py.
 _CELEBRATION_CODE = '''
-import math as _math
-import random as _random
-
-
-# ── Lueur radiale réutilisable (mise en cache) ───────────────────────────────
-# La lueur est dessinée en dégradé RVB (et non en alpha) pour pouvoir être
-# additionnée à l'écran avec BLEND_RGB_ADD → rendu lumineux des feux d'artifice.
-_GLOW_CACHE = {}
-
-def _glow(radius, color):
-    radius = max(2, int(radius))
-    key = (radius, color)
-    surf = _GLOW_CACHE.get(key)
-    if surf is None:
-        surf = pygame.Surface((radius * 2, radius * 2), pygame.SRCALPHA)
-        cx = cy = radius
-        for r in range(radius, 0, -1):
-            f = (1 - r / radius) ** 2
-            col = (int(color[0] * f), int(color[1] * f), int(color[2] * f))
-            pygame.draw.circle(surf, col, (cx, cy), r)
-        _GLOW_CACHE[key] = surf
-    return surf
-
-
-def _blit_glow(surf, x, y, radius, color):
-    g = _glow(radius, color)
-    surf.blit(g, (int(x - g.get_width() / 2), int(y - g.get_height() / 2)),
-              special_flags=pygame.BLEND_RGB_ADD)
-
-
-def _palette_color(palette, t, speed=0.02):
-    """Couleur qui glisse continûment d'une teinte de la palette à la suivante."""
-    pos = (t * speed) % len(palette)
-    i = int(pos)
-    f = pos - i
-    c1 = palette[i]
-    c2 = palette[(i + 1) % len(palette)]
-    return tuple(int(c1[k] + (c2[k] - c1[k]) * f) for k in range(3))
-
-
-def _ease_back(p):
-    """Interpolation avec léger dépassement (effet « pop » élastique)."""
-    c1 = 1.70158
-    c3 = c1 + 1
-    return 1 + c3 * (p - 1) ** 3 + c1 * (p - 1) ** 2
-
-
-def _star_points(cx, cy, outer, inner, rot):
-    pts = []
-    for i in range(10):
-        r = outer if i % 2 == 0 else inner
-        a = _math.radians(rot + i * 36 - 90)
-        pts.append((cx + r * _math.cos(a), cy + r * _math.sin(a)))
-    return pts
-
-
 def _show_celebration(ex_id):
+    import math as _m
+    import random as _r
+    import pygame
+    from engine import theme as _t
+
+    textes = {
+        "ex4": ("Exercice 4 réussi !",
+                "Ta tour arrive sur C à tous les coups, quel que soit le nombre de disques."),
+        "ex5": ("Le TP est terminé !",
+                "Exercice 5 réussi : la récursion n'a plus de secret pour toi."),
+    }
+    titre, sous_titre = textes.get(ex_id, ("Bravo !", "La tour est reconstruite."))
+
     pygame.init()
-    info = pygame.display.Info()
-    W, H = info.current_w, info.current_h
-    screen = pygame.display.set_mode((W, H), pygame.FULLSCREEN)
-    pygame.display.set_caption("Felicitations")
-    clock = pygame.time.Clock()
-
-    # ── Thème selon l'exercice ───────────────────────────────────────────────
-    if ex_id == "ex4":
-        sky_top   = (8, 6, 30)
-        sky_bot   = (40, 20, 70)
-        title_txt = "EXERCICE 4 TERMINE !"
-        sub_txt   = "Tu as maitrise l algo strict !"
-        palette   = [(255,220,60),(255,150,40),(255,90,90),(120,255,160),(80,200,255),(255,120,200)]
-        accent    = (255, 210, 80)
-    else:
-        sky_top   = (10, 2, 26)
-        sky_bot   = (50, 10, 70)
-        title_txt = "EXERCICE 5 TERMINE !"
-        sub_txt   = "La recursion n a plus de secrets pour toi !"
-        palette   = [(190,70,255),(255,90,210),(140,40,230),(225,130,255),(110,30,200),(255,160,255)]
-        accent    = (200, 110, 255)
-
-    # ── Fond dégradé (ciel) pré-rendu une seule fois ─────────────────────────
-    bg = pygame.Surface((W, H))
-    for yy in range(H):
-        f = yy / max(1, H - 1)
-        bg.fill(
-            (int(sky_top[0] + (sky_bot[0] - sky_top[0]) * f),
-             int(sky_top[1] + (sky_bot[1] - sky_top[1]) * f),
-             int(sky_top[2] + (sky_bot[2] - sky_top[2]) * f)),
-            (0, yy, W, 1),
-        )
-
-    # ── Étoiles scintillantes ────────────────────────────────────────────────
-    stars = [
-        (_random.randint(0, W), _random.randint(0, H),
-         _random.randint(1, 3), _random.uniform(0.02, 0.06), _random.uniform(0, 6.28))
-        for _ in range(160)
-    ]
-
-    # ── Image Zerg (ex5) ─────────────────────────────────────────────────────
-    zerg_img = None
-    zw = zh = 320
+    pygame.display.set_caption("Tours de Hanoï — " + titre)
     try:
-        import io as _io, base64 as _b64
-        raw = _b64.b64decode(_ZERG_B64)
-        zerg_img = pygame.image.load(_io.BytesIO(raw), "zerg.png").convert_alpha()
-        iw, ih = zerg_img.get_size()
-        scale = min(320 / iw, 320 / ih)
-        zw, zh = int(iw * scale), int(ih * scale)
-        zerg_img = pygame.transform.smoothscale(zerg_img, (zw, zh))
+        pygame.display.set_icon(_t.window_icon())
     except Exception:
-        zerg_img = None
+        pass
+    try:
+        dw, dh = pygame.display.get_desktop_sizes()[0]
+    except Exception:
+        dw, dh = 1280, 800
+    if dw < 640 or dh < 400:
+        dw, dh = 1280, 800
+    screen = pygame.display.set_mode((min(dw, max(900, int(dw * 0.86))), min(dh, max(560, int(dh * 0.86)))),
+                                     pygame.RESIZABLE)
+    clock = pygame.time.Clock()
+    rnd = _r.Random(5)
+    land, land_size = None, None
+    n_disks = 5
+    lanternes, oiseaux = [], []
+    t, apparu = 0.0, None
 
-    # ── Feux d'artifice ──────────────────────────────────────────────────────
-    class Spark:
-        __slots__ = ("x", "y", "vx", "vy", "color", "life", "age", "trail")
-        def __init__(self, x, y, vx, vy, color, life):
-            self.x = x; self.y = y; self.vx = vx; self.vy = vy
-            self.color = color; self.life = life; self.age = 0
-            self.trail = []
-        def update(self):
-            self.vy += 0.07
-            self.vx *= 0.985; self.vy *= 0.985
-            self.x += self.vx; self.y += self.vy; self.age += 1
-            self.trail.append((self.x, self.y))
-            if len(self.trail) > 5:
-                self.trail.pop(0)
-        @property
-        def dead(self):
-            return self.age >= self.life
-        def draw(self, surf):
-            f = max(0.0, 1 - self.age / self.life)
-            for j, (tx, ty) in enumerate(self.trail):
-                _blit_glow(surf, tx, ty, 2 + 3 * f * (j / 5), self.color)
-            _blit_glow(surf, self.x, self.y, 4 + 6 * f, self.color)
+    def nouvelle_lanterne(W, H, partout=False):
+        return {"x": rnd.uniform(0.05, 0.95) * W,
+                "y": rnd.uniform(0.3, 1.0) * H if partout else H * rnd.uniform(0.62, 0.9),
+                "v": rnd.uniform(18, 42) * (H / 900), "k": rnd.uniform(0.55, 1.15),
+                "ph": rnd.uniform(0, 6.28), "sw": rnd.uniform(8, 22)}
 
-    class Rocket:
-        def __init__(self):
-            self.x = _random.randint(W // 6, 5 * W // 6)
-            self.y = H + 10
-            self.vy = -_random.uniform(11, 15)
-            self.vx = _random.uniform(-2.2, 2.2)
-            self.peak = _random.randint(H // 8, H // 2)
-            self.color = _random.choice(palette)
-            self.exploded = False
-            self.sparks = []
-        def explode(self):
-            self.exploded = True
-            shape = _random.random()
-            n = _random.randint(55, 90)
-            for i in range(n):
-                ang = 2 * _math.pi * i / n + _random.uniform(-0.06, 0.06)
-                if shape < 0.4:                 # anneau net
-                    spd = _random.uniform(5.0, 6.5)
-                elif shape < 0.7:               # sphère pleine
-                    spd = _random.uniform(1.5, 6.5)
-                else:                           # double couleur
-                    spd = _random.uniform(2.0, 6.0)
-                col = self.color if shape < 0.7 or i % 2 == 0 else _random.choice(palette)
-                self.sparks.append(Spark(
-                    self.x, self.y,
-                    _math.cos(ang) * spd, _math.sin(ang) * spd,
-                    col, _random.randint(45, 75),
-                ))
-        def update(self):
-            if not self.exploded:
-                self.x += self.vx
-                self.y += self.vy
-                self.vy += 0.18
-                if self.vy >= -1.5 or self.y <= self.peak:
-                    self.explode()
-            else:
-                for s in self.sparks:
-                    s.update()
-                self.sparks = [s for s in self.sparks if not s.dead]
-        @property
-        def done(self):
-            return self.exploded and not self.sparks
-        def draw(self, surf):
-            if not self.exploded:
-                _blit_glow(surf, self.x, self.y, 9, self.color)
-                _blit_glow(surf, self.x, self.y + 10, 5, (180, 180, 120))
-            else:
-                for s in self.sparks:
-                    s.draw(surf)
+    def lanterne(surf, x, y, k, u, fl):
+        w, h = int(14 * k * u), int(19 * k * u)
+        _t.blit_glow(surf, x, y, 34 * k * u, (255, 150, 70), int(170 * fl), 1.7, additive=True)
+        body = pygame.Rect(int(x - w / 2), int(y - h / 2), max(3, w), max(4, h))
+        pygame.draw.rect(surf, (236, 120, 64), body, border_radius=max(2, w // 3))
+        pygame.draw.rect(surf, (255, 214, 140), body.inflate(-max(2, w // 2), -max(2, h // 2)),
+                         border_radius=max(1, w // 4))
+        pygame.draw.line(surf, (120, 50, 30), (body.x + 1, body.bottom - 1), (body.right - 2, body.bottom - 1), 1)
 
-    rockets = [Rocket() for _ in range(3)]
-    spawn_timer = 0
+    def oiseau(surf, x, y, s, ph):
+        a = _m.sin(ph) * 0.7
+        pts = [(x - s, y - s * a), (x - s * 0.35, y - s * 0.1), (x, y + s * 0.12),
+               (x + s * 0.35, y - s * 0.1), (x + s, y - s * a)]
+        pygame.draw.lines(surf, (70, 40, 80), False, pts, max(1, int(s / 7)))
 
-    # ── Confettis ────────────────────────────────────────────────────────────
-    class Confetti:
-        def __init__(self, start_top=False):
-            self.reset(start_top)
-        def reset(self, start_top=False):
-            self.x = _random.randint(0, W)
-            self.y = _random.randint(-40, 0) if start_top else _random.randint(-H, 0)
-            self.size = _random.randint(7, 14)
-            self.color = _random.choice(palette)
-            self.vy = _random.uniform(1.6, 3.6)
-            self.angle = _random.uniform(0, 360)
-            self.spin = _random.uniform(-7, 7)
-            self.sway = _random.uniform(0.6, 1.8)
-            self.phase = _random.uniform(0, 6.28)
-        def update(self, t):
-            self.y += self.vy
-            self.x += _math.sin(t * 0.05 + self.phase) * self.sway
-            self.angle += self.spin
-            if self.y > H + 20:
-                self.reset(start_top=True)
-        def draw(self, surf):
-            piece = pygame.Surface((self.size, max(2, int(self.size * 0.6))), pygame.SRCALPHA)
-            piece.fill((*self.color, 235))
-            rot = pygame.transform.rotate(piece, self.angle)
-            surf.blit(rot, (self.x, self.y))
-
-    confettis = [Confetti() for _ in range(110)]
-
-    # ── Sparks en orbite autour de l'emblème ─────────────────────────────────
-    orbiters = [
-        {"a": _random.uniform(0, 6.28), "spd": _random.uniform(0.01, 0.03),
-         "r": _random.uniform(0.55, 0.95), "col": _random.choice(palette),
-         "sz": _random.uniform(3, 6)}
-        for _ in range(14)
-    ]
-
-    # ── Polices ──────────────────────────────────────────────────────────────
-    title_size = min(int(H / 7), 120)
-    font_title = pygame.font.SysFont(None, title_size, bold=True)
-    font_sub   = pygame.font.SysFont(None, max(28, title_size // 2))
-    font_hint  = pygame.font.SysFont(None, 34)
-
-    emblem_cx, emblem_cy = W // 2, int(H * 0.6)
-    emblem_r = int(min(W, H) * 0.13)
-
-    t = 0
     running = True
     while running:
-        clock.tick(60)
-        t += 1
+        dt = min(0.1, clock.tick(60) / 1000.0)
+        t += dt
         for ev in pygame.event.get():
-            # Petite grâce de 25 frames pour éviter de quitter sur le clic résiduel
             if ev.type == pygame.QUIT:
                 running = False
-            elif ev.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN) and t > 25:
+            elif ev.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN) and t > 1.2:
                 running = False
+        screen = pygame.display.get_surface()
+        W, H = screen.get_size()
+        u = max(0.62, min(1.6, min(W / 1600, H / 900)))
+        if land is None or land_size != (W, H):
+            land = _t.Landscape(W, H, "aube", horizon=0.6, orb=(0.22, 0.4), pagoda_x=0.86, pagoda_h=0.24,
+                                keep_clear=(W * 0.22, W * 0.78))
+            land_size = (W, H)
+            lanternes = [nouvelle_lanterne(W, H, True) for _ in range(26 if ex_id == "ex5" else 18)]
+            oiseaux = [{"x": -rnd.uniform(0, W * 0.6), "y": H * rnd.uniform(0.18, 0.34),
+                        "v": rnd.uniform(50, 90) * u, "s": rnd.uniform(7, 12) * u, "ph": rnd.uniform(0, 6)}
+                       for _ in range(6)]
+        screen.blit(land.surface, (0, 0))
+        land.draw_live(screen, t, lit=min(1.0, t / 2.0))
 
-        # — Fond + étoiles —
-        screen.blit(bg, (0, 0))
-        for (sx, sy, sr, ssp, sph) in stars:
-            tw = 0.5 + 0.5 * _math.sin(t * ssp + sph)
-            c = int(120 + 135 * tw)
-            _blit_glow(screen, sx, sy, sr + 1, (c, c, min(255, c + 20)))
+        # les oiseaux traversent le ciel
+        for o in oiseaux:
+            o["x"] += o["v"] * dt
+            o["ph"] += dt * 7
+            if o["x"] > W + 40:
+                o["x"], o["y"] = -rnd.uniform(40, 400), H * rnd.uniform(0.16, 0.34)
+            oiseau(screen, o["x"], o["y"] + _m.sin(o["ph"] * 0.3) * 6, o["s"], o["ph"])
 
-        # — Confettis (derrière l'emblème) —
-        for c in confettis:
-            c.update(t); c.draw(screen)
+        # les lanternes célestes montent
+        for L in lanternes:
+            L["y"] -= L["v"] * dt
+            L["ph"] += dt
+            if L["y"] < -40:
+                L.update(nouvelle_lanterne(W, H))
+                L["y"] = H * rnd.uniform(0.66, 0.95)
+            fl = 0.85 + 0.15 * _m.sin(t * 6 + L["ph"] * 3)
+            lanterne(screen, L["x"] + _m.sin(L["ph"] * 0.8) * L["sw"], L["y"], L["k"], u, fl)
 
-        # — Emblème lumineux —
-        pulse = 1.0 + 0.06 * _math.sin(t * 0.06)
-        # halo
-        halo_r = int(emblem_r * 2.1 * pulse)
-        _blit_glow(screen, emblem_cx, emblem_cy, halo_r, tuple(int(x * 0.5) for x in accent))
-        # sparks en orbite
-        for o in orbiters:
-            o["a"] += o["spd"]
-            ox = emblem_cx + _math.cos(o["a"]) * emblem_r * 1.6 * o["r"]
-            oy = emblem_cy + _math.sin(o["a"]) * emblem_r * 1.0 * o["r"]
-            _blit_glow(screen, ox, oy, o["sz"] * (1.2 + 0.4 * _math.sin(t * 0.1 + o["a"])), o["col"])
+        # la tour qui se reconstruit, au premier plan
+        cx, base = W // 2, int(H * 0.86)
+        dh_px = max(10, int(H * 0.042))
+        slab_w, slab_h = int(min(W * 0.42, 620 * u)), max(8, int(dh_px * 0.7))
+        _t.blit_glow(screen, cx, base, slab_w * 0.7, (255, 170, 90), 90, 1.6, additive=True)
+        screen.blit(_t.stone_slab(slab_w, slab_h), (cx - slab_w // 2, base))
+        pw = max(4, int(dh_px * 0.32))
+        ph = dh_px * (n_disks + 1)
+        screen.blit(_t.brass_pole(pw, ph), (cx - pw // 2, base - ph))
+        perle = _t.pearl(max(3, int(pw * 0.8)))
+        screen.blit(perle, (cx - perle.get_width() // 2, base - ph - perle.get_height() // 2))
+        for i in range(n_disks):
+            t0 = 0.5 + i * 0.32
+            if t < t0:
+                break
+            f = min(1.0, (t - t0) / 0.45)
+            y_end = base - (i + 1) * dh_px
+            y = (y_end - H * 0.55 * (1 - f) ** 2) if f < 1 else y_end
+            if 1 <= (t - t0) / 0.45 < 1.35:                 # un petit rebond
+                y -= dh_px * 0.18 * _m.sin(_m.pi * ((t - t0) / 0.45 - 1) / 0.35)
+            w = int(slab_w * (0.86 - 0.13 * i))
+            col = _t.DISK_RGB[i % len(_t.DISK_RGB)]
+            halo = _t.ellipse_glow(w * 1.25, dh_px * 2.2, col, 80)
+            screen.blit(halo, (cx - halo.get_width() // 2, int(y) + dh_px // 2 - halo.get_height() // 2))
+            screen.blit(_t.lacquer_disk(w, dh_px - 1, col), (cx - w // 2, int(y)))
+        if t > 0.5 + n_disks * 0.32 + 0.5:                  # la tour complète rayonne
+            k = min(1.0, (t - (0.5 + n_disks * 0.32 + 0.5)) / 0.8) * (0.8 + 0.2 * _m.sin(t * 3))
+            g = _t.ellipse_glow(slab_w * 1.3, dh_px * n_disks * 2.6, (255, 200, 110), int(140 * k), additive=True)
+            screen.blit(g, (cx - g.get_width() // 2, base - dh_px * n_disks // 2 - g.get_height() // 2),
+                        special_flags=pygame.BLEND_RGB_ADD)
 
-        if ex_id == "ex5" and zerg_img is not None:
-            sc2 = pulse
-            nw, nh = int(zw * sc2), int(zh * sc2)
-            scaled = pygame.transform.smoothscale(zerg_img, (nw, nh))
-            rotated = pygame.transform.rotate(scaled, 6 * _math.sin(t * 0.03))
-            screen.blit(rotated, rotated.get_rect(center=(emblem_cx, emblem_cy)))
-        else:
-            # Étoile dorée (ex4, ou repli si l'image manque)
-            rot = t * 0.6
-            er = emblem_r * pulse
-            outer = _star_points(emblem_cx, emblem_cy, er, er * 0.45, rot)
-            pygame.draw.polygon(screen, (255, 235, 140), outer)
-            pygame.draw.polygon(screen, (255, 180, 40), outer, 4)
-            inner = _star_points(emblem_cx, emblem_cy, er * 0.55, er * 0.24, rot)
-            pygame.draw.polygon(screen, (255, 250, 220), inner)
-            _blit_glow(screen, emblem_cx, emblem_cy, int(er * 0.7), (255, 200, 80))
-
-        # — Feux d'artifice (devant) —
-        spawn_timer -= 1
-        if spawn_timer <= 0:
-            rockets.append(Rocket())
-            spawn_timer = _random.randint(18, 36)
-        for r in rockets:
-            r.update(); r.draw(screen)
-        rockets = [r for r in rockets if not r.done]
-        if len(rockets) > 14:
-            rockets = rockets[-14:]
-
-        # — Titre animé (pop-in, oscillation, shimmer, halo) —
-        intro = min(1.0, t / 36)
-        scale = _ease_back(intro)
-        bob = _math.sin(t * 0.05) * 8
-        tcol = _palette_color(palette, t, speed=0.05)
-        base = font_title.render(title_txt, True, tcol)
-        if scale > 0.01:
-            fit = min(1.0, (W * 0.92) / base.get_width())   # ne déborde jamais de l'écran
-            tw2 = max(1, int(base.get_width() * scale * fit))
-            th2 = max(1, int(base.get_height() * scale * fit))
-            ts = pygame.transform.smoothscale(base, (tw2, th2))
-            cx, cy = W // 2, int(H * 0.16 + bob)
-            # halo derrière le titre
-            _blit_glow(screen, cx, cy, int(th2 * 1.4), tuple(int(x * 0.6) for x in accent))
-            # contour sombre pour la lisibilité
-            outline = font_title.render(title_txt, True, (0, 0, 0))
-            outline = pygame.transform.smoothscale(outline, (tw2, th2))
-            for dx, dy in ((-3, 0), (3, 0), (0, -3), (0, 3)):
-                screen.blit(outline, outline.get_rect(center=(cx + dx, cy + dy)))
-            screen.blit(ts, ts.get_rect(center=(cx, cy)))
-
-        # — Sous-titre (apparaît après le titre) —
-        if t > 30:
-            a = min(255, (t - 30) * 8)
-            ss = font_sub.render(sub_txt, True, (235, 235, 255))
-            ss.set_alpha(a)
-            screen.blit(ss, ss.get_rect(center=(W // 2, int(H * 0.16) + title_size)))
-
-        # — Flash d'ouverture —
-        if t < 12:
-            flash = pygame.Surface((W, H))
-            flash.fill((255, 255, 255))
-            flash.set_alpha(int(255 * (1 - t / 12)))
-            screen.blit(flash, (0, 0))
-
-        # — Aide en bas —
-        hint = font_hint.render("Appuie sur une touche pour continuer", True, (170, 170, 200))
-        screen.blit(hint, hint.get_rect(center=(W // 2, H - 50)))
-
+        # les textes
+        a_titre = min(1.0, max(0.0, (t - 0.3) / 0.8))
+        if a_titre > 0:
+            tf = _t.font("titre", 64 * u)
+            ty = int(H * 0.12) + int((1 - a_titre) * 16 * u)
+            _t.blit_glow(screen, W // 2, ty + tf.get_height() // 2, tf.get_height() * 2.4, (255, 190, 110),
+                         int(110 * a_titre), 1.8, additive=True)
+            _t.text(screen, titre, tf, _t.IVOIRE, (W // 2, ty), anchor="midtop", alpha=int(255 * a_titre))
+            sf = _t.font("texte", 24 * u)
+            lignes = _t.wrap(sous_titre, sf, int(W * 0.8))
+            yy = ty + tf.get_linesize() + int(6 * u)
+            for ligne in lignes:
+                _t.text(screen, ligne, sf, (255, 240, 226), (W // 2, yy), anchor="midtop", alpha=int(255 * a_titre),
+                        halo=True)
+                yy += sf.get_linesize()
+        if t > 2.6:
+            a = int(255 * min(1.0, (t - 2.6) / 0.6) * (0.7 + 0.3 * _m.sin(t * 2.5)))
+            _t.text(screen, "Appuie sur une touche pour continuer", _t.font("texte", 18 * u), (255, 236, 220),
+                    (W // 2, H - int(26 * u)), anchor="midbottom", alpha=a, halo=True)
         pygame.display.flip()
+    pygame.quit()
 '''

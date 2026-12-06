@@ -88,7 +88,6 @@ FILES=(
     "tp/logic.py"
     "tp/exercises.py"
     "tp/progress.py"
-    "tp/assets.py"
     "tp/celebration.py"
     "tp/_test_subprocess.py"
     "tp/feedback.py"
@@ -119,8 +118,6 @@ FILES=(
     "static/challenges.js"
     "static/minigames.js"
     "static/trophies.js"
-    # Image de l'écran de félicitations
-    "assets/zerg.png"
     # Polices de la fenêtre de jeu (pygame)
     "assets/fonts/fraunces-titre.ttf"
     "assets/fonts/atkinson-400.ttf"
