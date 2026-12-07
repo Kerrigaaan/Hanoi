@@ -1,7 +1,6 @@
 """Tests de non-régression : verrouillent les bugs corrigés.
 
-Lancer :  python -m pytest test_regressions.py -q
-(Placé à la racine — PAS dans un dossier 'tests/' pour ne pas masquer tests.py.)
+Lancer :  python -m pytest tests/ -q
 """
 import pytest
 
@@ -758,6 +757,29 @@ def test_server_serves_embedded_fonts_safely():
                 assert False, bad
             except urllib.error.HTTPError as e:
                 assert e.code == 404
+    finally:
+        srv.shutdown()
+
+
+# ── Chaque CSS/JS de la page existe, est servi, et figure dans setup.sh ──
+def test_page_assets_exist_and_are_installed():
+    import re, threading, urllib.request
+    from pathlib import Path
+    from tp.server import ThreadingHTTPServer, Handler
+    root = Path(__file__).resolve().parent.parent
+    html = (root / "tp/pages/templates/tp_page.html").read_text(encoding="utf-8")
+    setup = (root / "setup.sh").read_text(encoding="utf-8")
+    assets = sorted(set(re.findall(r'/static/([\w./-]+\.(?:css|js))', html)))
+    assert "style-spectacle.css" in assets and "spectacle.js" in assets and "decor.js" in assets
+    assert 'id="heroStage"' in html and 'id="feteStage"' in html      # les deux scènes peintes par decor.js
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        for a in assets:
+            assert (root / "static" / a).is_file(), a
+            assert f'"static/{a}"' in setup, f"{a} manque dans FILES de setup.sh"
+            with urllib.request.urlopen(f"http://127.0.0.1:{srv.server_port}/static/{a}", timeout=10) as r:
+                assert r.status == 200 and len(r.read()) > 0, a
     finally:
         srv.shutdown()
 
